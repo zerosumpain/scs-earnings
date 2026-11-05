@@ -1,8 +1,8 @@
 {
  "schema": 1,
  "kind": "scs-earnings-datadiff-baseline",
- "promoted": "2026-08-16T09:06:20.882Z",
- "generated": "2026-08-16T08:43:55.869Z",
+ "promoted": "2026-11-05T07:12:20.258Z",
+ "generated": "2026-11-05T07:11:44.385Z",
  "metaSchema": 2,
  "scope": {
   "tier": "ALL",
@@ -12,28 +12,28 @@
  },
  "stats": {
   "orgs": 78,
-  "snapshots": 1483,
-  "files": 1500,
-  "dates": 251,
+  "snapshots": 1508,
+  "files": 1528,
+  "dates": 257,
   "dateRange": [
    "2010-06-30",
-   "2026-08-10"
+   "2026-11-03"
   ],
-  "posts": 185926,
-  "headcount": 179915,
-  "seniorPosts": 168284,
-  "disclosed": 62846,
-  "openBand": 273,
-  "withheld": 117069,
-  "disclosureRate": 0.349,
-  "eliminated": 6011,
-  "vacant": 5477,
-  "coreCells": 18350,
-  "profCells": 42240,
-  "filesOk": 1500,
+  "posts": 191138,
+  "headcount": 185087,
+  "seniorPosts": 173495,
+  "disclosed": 64123,
+  "openBand": 274,
+  "withheld": 120964,
+  "disclosureRate": 0.346,
+  "eliminated": 6051,
+  "vacant": 5776,
+  "coreCells": 18791,
+  "profCells": 43256,
+  "filesOk": 1528,
   "filesFail": 28,
   "undatedSkipped": 2,
-  "rejectedSiblings": 27
+  "rejectedSiblings": 34
  },
  "dicts": {
   "orgs": [
@@ -269,7 +269,6 @@
    "2022-05-06",
    "2022-05-09",
    "2022-05-11",
-   "2022-05-13",
    "2022-06-01",
    "2022-06-09",
    "2022-06-30",
@@ -422,10 +421,17 @@
    "2026-06-22",
    "2026-06-30",
    "2026-07-22",
-   "2026-07-30",
    "2026-07-31",
    "2026-08-03",
-   "2026-08-10"
+   "2026-08-10",
+   "2026-08-27",
+   "2026-09-04",
+   "2026-09-30",
+   "2026-10-28",
+   "2026-10-29",
+   "2026-10-30",
+   "2026-11-02",
+   "2026-11-03"
   ]
  },
  "orgs": {
@@ -442,10 +448,10 @@
    "disclosed": 866
   },
   "HMRC": {
-   "snapshots": 40,
-   "posts": 20357,
-   "headcount": 19464,
-   "disclosed": 2752
+   "snapshots": 41,
+   "posts": 20997,
+   "headcount": 20094,
+   "disclosed": 2835
   },
   "DFE": {
    "snapshots": 42,
@@ -466,28 +472,28 @@
    "disclosed": 8989
   },
   "MOD": {
-   "snapshots": 37,
-   "posts": 12932,
-   "headcount": 12793,
-   "disclosed": 3614
+   "snapshots": 38,
+   "posts": 14020,
+   "headcount": 13870,
+   "disclosed": 3754
   },
   "MOJ": {
-   "snapshots": 33,
-   "posts": 8821,
-   "headcount": 8475,
-   "disclosed": 1998
+   "snapshots": 34,
+   "posts": 9153,
+   "headcount": 8807,
+   "disclosed": 2077
   },
   "HO": {
-   "snapshots": 22,
-   "posts": 8231,
-   "headcount": 8060,
-   "disclosed": 1846
+   "snapshots": 24,
+   "posts": 9128,
+   "headcount": 8957,
+   "disclosed": 2014
   },
   "FCDO": {
-   "snapshots": 14,
-   "posts": 2395,
-   "headcount": 2395,
-   "disclosed": 2393
+   "snapshots": 15,
+   "posts": 2544,
+   "headcount": 2544,
+   "disclosed": 2542
   },
   "FCO": {
    "snapshots": 14,
@@ -502,22 +508,22 @@
    "disclosed": 1221
   },
   "DFT": {
-   "snapshots": 37,
-   "posts": 7365,
-   "headcount": 7238,
-   "disclosed": 2657
+   "snapshots": 40,
+   "posts": 7836,
+   "headcount": 7690,
+   "disclosed": 2692
   },
   "DEFRA": {
-   "snapshots": 26,
-   "posts": 4682,
-   "headcount": 4622,
-   "disclosed": 1131
+   "snapshots": 27,
+   "posts": 4918,
+   "headcount": 4858,
+   "disclosed": 1180
   },
   "DBT": {
-   "snapshots": 13,
-   "posts": 3428,
-   "headcount": 3428,
-   "disclosed": 1180
+   "snapshots": 14,
+   "posts": 3702,
+   "headcount": 3702,
+   "disclosed": 1241
   },
   "DIT": {
    "snapshots": 12,
@@ -544,22 +550,22 @@
    "disclosed": 247
   },
   "DESNZ": {
-   "snapshots": 12,
-   "posts": 2664,
-   "headcount": 2664,
-   "disclosed": 608
+   "snapshots": 13,
+   "posts": 2887,
+   "headcount": 2887,
+   "disclosed": 660
   },
   "DSIT": {
-   "snapshots": 11,
-   "posts": 1588,
-   "headcount": 1588,
-   "disclosed": 415
+   "snapshots": 13,
+   "posts": 1982,
+   "headcount": 1982,
+   "disclosed": 510
   },
   "DCMS": {
-   "snapshots": 29,
-   "posts": 2586,
-   "headcount": 2586,
-   "disclosed": 1699
+   "snapshots": 31,
+   "posts": 2743,
+   "headcount": 2743,
+   "disclosed": 1854
   },
   "DCLG": {
    "snapshots": 33,
@@ -586,10 +592,10 @@
    "disclosed": 4
   },
   "NHSBT": {
-   "snapshots": 34,
-   "posts": 2428,
-   "headcount": 2410,
-   "disclosed": 2285
+   "snapshots": 35,
+   "posts": 2526,
+   "headcount": 2508,
+   "disclosed": 2380
   },
   "UKSA": {
    "snapshots": 22,
@@ -598,10 +604,10 @@
    "disclosed": 1591
   },
   "EA": {
-   "snapshots": 35,
-   "posts": 4522,
-   "headcount": 4169,
-   "disclosed": 990
+   "snapshots": 36,
+   "posts": 4668,
+   "headcount": 4315,
+   "disclosed": 1026
   },
   "HS2": {
    "snapshots": 30,
@@ -616,10 +622,10 @@
    "disclosed": 313
   },
   "HCA": {
-   "snapshots": 12,
-   "posts": 286,
-   "headcount": 286,
-   "disclosed": 286
+   "snapshots": 13,
+   "posts": 341,
+   "headcount": 341,
+   "disclosed": 341
   },
   "DVSA": {
    "snapshots": 33,
@@ -634,22 +640,22 @@
    "disclosed": 216
   },
   "IPO": {
-   "snapshots": 25,
-   "posts": 230,
-   "headcount": 230,
-   "disclosed": 211
+   "snapshots": 26,
+   "posts": 240,
+   "headcount": 240,
+   "disclosed": 213
   },
   "UKAEA": {
-   "snapshots": 22,
-   "posts": 311,
-   "headcount": 284,
-   "disclosed": 198
+   "snapshots": 21,
+   "posts": 306,
+   "headcount": 279,
+   "disclosed": 209
   },
   "VOA": {
-   "snapshots": 26,
-   "posts": 609,
-   "headcount": 589,
-   "disclosed": 197
+   "snapshots": 27,
+   "posts": 635,
+   "headcount": 615,
+   "disclosed": 203
   },
   "TF": {
    "snapshots": 37,
@@ -688,10 +694,10 @@
    "disclosed": 120
   },
   "BTPA": {
-   "snapshots": 36,
-   "posts": 375,
-   "headcount": 352,
-   "disclosed": 113
+   "snapshots": 37,
+   "posts": 379,
+   "headcount": 356,
+   "disclosed": 115
   },
   "NLB": {
    "snapshots": 37,
@@ -712,10 +718,10 @@
    "disclosed": 34
   },
   "RSH": {
-   "snapshots": 21,
-   "posts": 179,
-   "headcount": 179,
-   "disclosed": 32
+   "snapshots": 22,
+   "posts": 187,
+   "headcount": 187,
+   "disclosed": 34
   },
   "ATE": {
    "snapshots": 15,
@@ -832,22 +838,22 @@
    "disclosed": 60
   },
   "NAM": {
-   "snapshots": 33,
-   "posts": 97,
-   "headcount": 97,
-   "disclosed": 18
+   "snapshots": 34,
+   "posts": 98,
+   "headcount": 98,
+   "disclosed": 19
   },
   "RAFM": {
-   "snapshots": 33,
-   "posts": 127,
-   "headcount": 127,
+   "snapshots": 34,
+   "posts": 132,
+   "headcount": 132,
    "disclosed": 6
   },
   "NMRN": {
-   "snapshots": 32,
-   "posts": 130,
-   "headcount": 121,
-   "disclosed": 58
+   "snapshots": 33,
+   "posts": 133,
+   "headcount": 124,
+   "disclosed": 59
   },
   "NERC": {
    "snapshots": 4,
@@ -1585,7 +1591,7 @@
    "ceil": 114999
   },
   "2025-09-30": {
-   "n": 743,
+   "n": 826,
    "floor": 110000,
    "ceil": 114999
   },
@@ -1630,7 +1636,7 @@
    "ceil": 109999
   },
   "2025-12-31": {
-   "n": 475,
+   "n": 560,
    "floor": 110000,
    "ceil": 114999
   },
@@ -1685,14 +1691,9 @@
    "ceil": 119999
   },
   "2026-06-30": {
-   "n": 468,
-   "floor": 100000,
-   "ceil": 164999
-  },
-  "2026-07-30": {
-   "n": 161,
-   "floor": 105000,
-   "ceil": 109999
+   "n": 684,
+   "floor": 110000,
+   "ceil": 114999
   },
   "2026-07-31": {
    "n": 64,
@@ -1708,14 +1709,49 @@
    "n": 104,
    "floor": 110000,
    "ceil": 114999
+  },
+  "2026-09-04": {
+   "n": 51,
+   "floor": 125000,
+   "ceil": 129999
+  },
+  "2026-09-30": {
+   "n": 301,
+   "floor": 115000,
+   "ceil": 119999
+  },
+  "2026-10-28": {
+   "n": 161,
+   "floor": 110000,
+   "ceil": 114999
+  },
+  "2026-10-29": {
+   "n": 149,
+   "floor": 110000,
+   "ceil": 114999
+  },
+  "2026-10-30": {
+   "n": 61,
+   "floor": 115000,
+   "ceil": 119999
+  },
+  "2026-11-02": {
+   "n": 22,
+   "floor": 180000,
+   "ceil": 184999
+  },
+  "2026-11-03": {
+   "n": 97,
+   "floor": 120000,
+   "ceil": 124999
   }
  },
  "bytes": {
-  "meta.json": 78339,
-  "cube-core.json": 424024,
-  "cube-core-b.json": 222795,
-  "cube-prof.json": 1214102,
-  "cube-prof-b.json": 515564
+  "meta.json": 79299,
+  "cube-core.json": 437159,
+  "cube-core-b.json": 225852,
+  "cube-prof.json": 1250443,
+  "cube-prof-b.json": 521978
  },
  "cpih": {
   "live": true,
