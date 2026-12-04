@@ -332,6 +332,18 @@ async function searchOrgPackages(slug) {
   return { ok: true, count, results, status: 'ok' };
 }
 
+async function urlAlive(url) {
+  for (let t = 0; t < 3; t++) {
+    try {
+      const res = await fetch(url, { method: 'HEAD', redirect: 'follow' });
+      if (res.ok) return true;
+      if (res.status === 404 || res.status === 403 || res.status === 410) return false;
+    } catch { /* retry */ }
+    await sleep(500 * (t + 1));
+  }
+  return false;
+}
+
 async function packageShow(name) {
   const j = await getJSON(`${CKAN_ROOT}/package_show?id=${encodeURIComponent(name)}`);
   if (!j || j.__status === 404 || !j.success) return null;
@@ -421,6 +433,35 @@ async function discover(orgs, ctx, previous) {
           referenceDate: resolved.referenceDate, confidence: resolved.confidence, basis: resolved.basis,
         });
       }
+    }
+
+    // A package that published senior files last run and has now vanished
+    // from CKAN (package_show 404) is DELISTED, not withdrawn: in Dec 2026
+    // DHSC's `organogram-department-of-health` — all 30 files, 2011 to 2026 —
+    // dropped out of the catalogue while every file stayed downloadable on the
+    // organogram bucket. Losing fifteen years of a department because a
+    // catalogue row went missing is wrong, so the previous run's resources are
+    // carried forward for as long as each URL still answers 200, and the
+    // carry-forward is a warning on every run that does it. A file whose URL
+    // has gone is dropped, which datadiff will then report as lost.
+    const prevRes = previous?.resources?.[o.id] || [];
+    const delisted = [...new Set(prevRes.map((r) => r.pkg))]
+      .filter((name) => !packages.has(name) && !o.excludePackages.includes(name));
+    for (const name of delisted) {
+      if (await packageShow(name)) continue;          // still listed, just not matched by the search
+      let kept = 0, gone = 0;
+      for (const r of prevRes.filter((x) => x.pkg === name)) {
+        if (!(await urlAlive(r.url))) { gone++; continue; }
+        kept++;
+        resources.push({
+          orgId: o.id, pkg: r.pkg, pkgTitle: '', url: r.url,
+          resourceName: '', created: r.created || '', lastModified: r.lastModified || '',
+          referenceDate: r.referenceDate, confidence: r.confidence, basis: r.basis,
+        });
+      }
+      ctx.delisted.push({ org: o.id, pkg: name, kept, gone });
+      warn.push(`${o.id}: CKAN package ${name} is delisted; ${kept} file(s) carried forward from the last run because their URLs still answer${gone ? `, ${gone} dropped because they no longer do` : ''}`);
+      log(`  ${o.id.padEnd(8)} delisted ${name}: ${kept} carried forward, ${gone} gone`);
     }
 
     // Within a package, one reference date can carry several uploads (47
@@ -552,7 +593,7 @@ async function main() {
   // 1. discover
   log('\n[1/5] discovering senior resources ...');
   const previousManifest = await readJSON(MANIFEST);
-  const ctx = { emptySlugs: [], slugErrors: [], undated: [], rejectedSiblings: [], outOfWindow: [], disowned: [], crossPartDupes: [] };
+  const ctx = { emptySlugs: [], slugErrors: [], undated: [], rejectedSiblings: [], outOfWindow: [], disowned: [], crossPartDupes: [], delisted: [] };
   let discovered = await discover(selected, ctx, previousManifest);
   log(`  resources: ${discovered.length}  undated skipped: ${ctx.undated.length}`
     + `  rejected siblings: ${ctx.rejectedSiblings.length}`);

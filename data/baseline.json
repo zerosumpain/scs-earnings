@@ -1,8 +1,8 @@
 {
  "schema": 1,
  "kind": "scs-earnings-datadiff-baseline",
- "promoted": "2026-11-05T07:12:20.258Z",
- "generated": "2026-11-05T07:11:44.385Z",
+ "promoted": "2026-12-04T10:54:19.748Z",
+ "generated": "2026-12-04T10:53:18.296Z",
  "metaSchema": 2,
  "scope": {
   "tier": "ALL",
@@ -12,28 +12,28 @@
  },
  "stats": {
   "orgs": 78,
-  "snapshots": 1508,
-  "files": 1528,
-  "dates": 257,
+  "snapshots": 1518,
+  "files": 1538,
+  "dates": 258,
   "dateRange": [
    "2010-06-30",
-   "2026-11-03"
+   "2026-11-17"
   ],
-  "posts": 191138,
-  "headcount": 185087,
-  "seniorPosts": 173495,
-  "disclosed": 64123,
+  "posts": 192377,
+  "headcount": 186326,
+  "seniorPosts": 174734,
+  "disclosed": 64684,
   "openBand": 274,
-  "withheld": 120964,
-  "disclosureRate": 0.346,
+  "withheld": 121642,
+  "disclosureRate": 0.347,
   "eliminated": 6051,
-  "vacant": 5776,
-  "coreCells": 18791,
-  "profCells": 43256,
-  "filesOk": 1528,
+  "vacant": 5777,
+  "coreCells": 18911,
+  "profCells": 43571,
+  "filesOk": 1538,
   "filesFail": 28,
   "undatedSkipped": 2,
-  "rejectedSiblings": 34
+  "rejectedSiblings": 23
  },
  "dicts": {
   "orgs": [
@@ -430,8 +430,9 @@
    "2026-10-28",
    "2026-10-29",
    "2026-10-30",
-   "2026-11-02",
-   "2026-11-03"
+   "2026-11-03",
+   "2026-11-06",
+   "2026-11-17"
   ]
  },
  "orgs": {
@@ -466,10 +467,10 @@
    "disclosed": 3354
   },
   "DWP": {
-   "snapshots": 37,
-   "posts": 10196,
-   "headcount": 10182,
-   "disclosed": 8989
+   "snapshots": 38,
+   "posts": 10535,
+   "headcount": 10521,
+   "disclosed": 9328
   },
   "MOD": {
    "snapshots": 38,
@@ -478,10 +479,10 @@
    "disclosed": 3754
   },
   "MOJ": {
-   "snapshots": 34,
-   "posts": 9153,
-   "headcount": 8807,
-   "disclosed": 2077
+   "snapshots": 35,
+   "posts": 9491,
+   "headcount": 9145,
+   "disclosed": 2154
   },
   "HO": {
    "snapshots": 24,
@@ -508,10 +509,10 @@
    "disclosed": 1221
   },
   "DFT": {
-   "snapshots": 40,
-   "posts": 7836,
-   "headcount": 7690,
-   "disclosed": 2692
+   "snapshots": 38,
+   "posts": 7596,
+   "headcount": 7469,
+   "disclosed": 2712
   },
   "DEFRA": {
    "snapshots": 27,
@@ -520,10 +521,10 @@
    "disclosed": 1180
   },
   "DBT": {
-   "snapshots": 14,
-   "posts": 3702,
-   "headcount": 3702,
-   "disclosed": 1241
+   "snapshots": 15,
+   "posts": 3980,
+   "headcount": 3980,
+   "disclosed": 1303
   },
   "DIT": {
    "snapshots": 12,
@@ -610,16 +611,16 @@
    "disclosed": 1026
   },
   "HS2": {
-   "snapshots": 30,
-   "posts": 10333,
-   "headcount": 9861,
-   "disclosed": 858
+   "snapshots": 31,
+   "posts": 10783,
+   "headcount": 10296,
+   "disclosed": 880
   },
   "ORR": {
-   "snapshots": 38,
-   "posts": 786,
-   "headcount": 770,
-   "disclosed": 313
+   "snapshots": 39,
+   "posts": 807,
+   "headcount": 791,
+   "disclosed": 321
   },
   "HCA": {
    "snapshots": 13,
@@ -628,10 +629,10 @@
    "disclosed": 341
   },
   "DVSA": {
-   "snapshots": 33,
-   "posts": 286,
-   "headcount": 286,
-   "disclosed": 270
+   "snapshots": 34,
+   "posts": 297,
+   "headcount": 297,
+   "disclosed": 281
   },
   "IFATE": {
    "snapshots": 13,
@@ -658,22 +659,22 @@
    "disclosed": 203
   },
   "TF": {
-   "snapshots": 37,
-   "posts": 213,
-   "headcount": 191,
-   "disclosed": 175
+   "snapshots": 38,
+   "posts": 222,
+   "headcount": 196,
+   "disclosed": 176
   },
   "MCA": {
-   "snapshots": 34,
-   "posts": 243,
-   "headcount": 243,
-   "disclosed": 168
+   "snapshots": 35,
+   "posts": 255,
+   "headcount": 255,
+   "disclosed": 180
   },
   "TH": {
-   "snapshots": 36,
-   "posts": 166,
-   "headcount": 166,
-   "disclosed": 165
+   "snapshots": 37,
+   "posts": 172,
+   "headcount": 172,
+   "disclosed": 171
   },
   "CPS": {
    "snapshots": 20,
@@ -706,16 +707,16 @@
    "disclosed": 90
   },
   "DVLA": {
-   "snapshots": 40,
-   "posts": 320,
-   "headcount": 307,
-   "disclosed": 39
+   "snapshots": 41,
+   "posts": 328,
+   "headcount": 315,
+   "disclosed": 40
   },
   "VCA": {
-   "snapshots": 37,
-   "posts": 41,
-   "headcount": 41,
-   "disclosed": 34
+   "snapshots": 38,
+   "posts": 43,
+   "headcount": 43,
+   "disclosed": 35
   },
   "RSH": {
    "snapshots": 22,
@@ -724,10 +725,10 @@
    "disclosed": 34
   },
   "ATE": {
-   "snapshots": 15,
-   "posts": 73,
-   "headcount": 73,
-   "disclosed": 30
+   "snapshots": 16,
+   "posts": 78,
+   "headcount": 78,
+   "disclosed": 31
   },
   "ACAS": {
    "snapshots": 12,
@@ -1716,9 +1717,9 @@
    "ceil": 129999
   },
   "2026-09-30": {
-   "n": 301,
-   "floor": 115000,
-   "ceil": 119999
+   "n": 440,
+   "floor": 120000,
+   "ceil": 124999
   },
   "2026-10-28": {
    "n": 161,
@@ -1731,33 +1732,42 @@
    "ceil": 114999
   },
   "2026-10-30": {
-   "n": 61,
+   "n": 49,
    "floor": 115000,
    "ceil": 119999
   },
-  "2026-11-02": {
-   "n": 22,
-   "floor": 180000,
-   "ceil": 184999
-  },
   "2026-11-03": {
-   "n": 97,
+   "n": 96,
    "floor": 120000,
    "ceil": 124999
+  },
+  "2026-11-06": {
+   "n": 339,
+   "floor": 95000,
+   "ceil": 99999
+  },
+  "2026-11-17": {
+   "n": 55,
+   "floor": 115000,
+   "ceil": 119999
   }
  },
  "bytes": {
-  "meta.json": 79299,
-  "cube-core.json": 437159,
-  "cube-core-b.json": 225852,
-  "cube-prof.json": 1250443,
-  "cube-prof-b.json": 521978
+  "meta.json": 79999,
+  "cube-core.json": 439888,
+  "cube-core-b.json": 227554,
+  "cube-prof.json": 1259474,
+  "cube-prof-b.json": 526167
  },
  "cpih": {
   "live": true,
   "source": "ONS MM23/L522 (live)"
  },
- "warnings": [],
+ "warnings": [
+  "CKAN slug health-education-england returned count:0 for HEE",
+  "DHSC: CKAN package organogram-department-of-health is delisted; 30 file(s) carried forward from the last run because their URLs still answer",
+  "HEE: CKAN package organogram-health-education-england is delisted; 4 file(s) carried forward from the last run because their URLs still answer"
+ ],
  "failureUrls": [
   "",
   "",

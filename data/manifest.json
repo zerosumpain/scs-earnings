@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "digest": "26f4e88ffe3341e3d4b9138a378f445cd7f9dfb699f0249c632f633660a40e60",
+ "digest": "d3b948e33e298a28972917562792a0abda8fce54421e135e41cca52f7612d386",
  "scope": {
   "tier": "ALL",
   "only": null,
@@ -9,28 +9,28 @@
  },
  "stats": {
   "orgs": 78,
-  "snapshots": 1508,
-  "files": 1528,
-  "dates": 257,
+  "snapshots": 1518,
+  "files": 1538,
+  "dates": 258,
   "dateRange": [
    "2010-06-30",
-   "2026-11-03"
+   "2026-11-17"
   ],
-  "posts": 191138,
-  "headcount": 185087,
-  "seniorPosts": 173495,
-  "disclosed": 64123,
+  "posts": 192377,
+  "headcount": 186326,
+  "seniorPosts": 174734,
+  "disclosed": 64684,
   "openBand": 274,
-  "withheld": 120964,
-  "disclosureRate": 0.346,
+  "withheld": 121642,
+  "disclosureRate": 0.347,
   "eliminated": 6051,
-  "vacant": 5776,
-  "coreCells": 18791,
-  "profCells": 43256,
-  "filesOk": 1528,
+  "vacant": 5777,
+  "coreCells": 18911,
+  "profCells": 43571,
+  "filesOk": 1538,
   "filesFail": 28,
   "undatedSkipped": 2,
-  "rejectedSiblings": 34
+  "rejectedSiblings": 23
  },
  "dates": [
   "2010-06-30",
@@ -288,8 +288,9 @@
   "2026-10-28",
   "2026-10-29",
   "2026-10-30",
-  "2026-11-02",
-  "2026-11-03"
+  "2026-11-03",
+  "2026-11-06",
+  "2026-11-17"
  ],
  "resources": {
   "AC": [
@@ -1108,6 +1109,23 @@
     "basis": "url",
     "sha256": "6f5db629c59ac625cfe94e4a9f54f7c5cbd4b4aeac8c5a4b4c9c021b0c1783fa",
     "bytes": 1898,
+    "rows": 5,
+    "posts": 5,
+    "disclosed": 1,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-active-travel-england",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-active-travel-england/resources/2026-11-27T15-29-15Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-27T15:29:15.325583",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "06f6df82c6a90a9f05bd5314233387069d6c04afec7b1fa423f3c8b5d363c7d4",
+    "bytes": 1899,
     "rows": 5,
     "posts": 5,
     "disclosed": 1,
@@ -4125,6 +4143,23 @@
     "rows": 274,
     "posts": 274,
     "disclosed": 61,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-department-for-international-trade",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-international-trade/resources/2026-11-19T11-43-07Z-2026-09-30-organogram-senior.csv",
+    "created": "2026-11-19T11:43:07.744695",
+    "lastModified": "",
+    "referenceDate": "2026-09-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "db6f8021c6b5fb2cca6ce758c918b4a807ff98362c23c883769c06344f9d60c2",
+    "bytes": 95292,
+    "rows": 278,
+    "posts": 278,
+    "disclosed": 62,
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
@@ -7649,51 +7684,17 @@
    },
    {
     "pkg": "organogram-department-for-transport",
-    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-10-30T13-51-41Z-2026-10-30-organogram-senior.csv",
-    "created": "2026-10-30T13:51:41.617073",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-11-17T11-50-21Z-2026-11-17-organogram-senior.csv",
+    "created": "2026-11-17T11:50:22.111095",
     "lastModified": "",
-    "referenceDate": "2026-10-30",
+    "referenceDate": "2026-11-17",
     "confidence": "declared",
     "basis": "url",
-    "sha256": "8ae0e8d7e88ad88ba125624927408edf8c77cfef247edacf6700456dfdd83604",
-    "bytes": 5307,
-    "rows": 12,
-    "posts": 12,
-    "disclosed": 12,
-    "blankRows": 0,
-    "validApplied": true,
-    "juniorRows": 0
-   },
-   {
-    "pkg": "organogram-department-for-transport",
-    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-11-02T08-45-58Z-2026-11-02-organogram-senior.csv",
-    "created": "2026-11-02T08:45:58.357615",
-    "lastModified": "",
-    "referenceDate": "2026-11-02",
-    "confidence": "declared",
-    "basis": "url",
-    "sha256": "ad669e4f3bc84d7720d50f6773aa93d5e2b23afc428ee62a8dd62e00638912bb",
-    "bytes": 139414,
-    "rows": 450,
-    "posts": 450,
-    "disclosed": 22,
-    "blankRows": 0,
-    "validApplied": true,
-    "juniorRows": 0
-   },
-   {
-    "pkg": "organogram-department-for-transport",
-    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-11-03T08-26-28Z-2026-11-03-organogram-senior.csv",
-    "created": "2026-11-03T08:26:28.688622",
-    "lastModified": "",
-    "referenceDate": "2026-11-03",
-    "confidence": "declared",
-    "basis": "url",
-    "sha256": "9a0aec363787af9b222b228687b58339877e6b44925be969ff7e80befbf10f95",
-    "bytes": 3441,
-    "rows": 9,
-    "posts": 9,
-    "disclosed": 1,
+    "sha256": "4dc92dbf7a6114600b4f99b07facaf57c6e96e2ba0ff65326ad366cbff73eb88",
+    "bytes": 71620,
+    "rows": 231,
+    "posts": 231,
+    "disclosed": 55,
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
@@ -9320,6 +9321,23 @@
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-driver-and-vehicle-licensing-agency",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-driver-and-vehicle-licensing-agency/resources/2026-11-17T12-13-57Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-17T12:13:57.349177",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "b0a9b401ba3d2b8f47f52ab5a8c465b9031c08d9ef4048b91ee2dd2896c0595d",
+    "bytes": 4228,
+    "rows": 8,
+    "posts": 8,
+    "disclosed": 1,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
    }
   ],
   "DVSA": [
@@ -9877,6 +9895,23 @@
     "basis": "url",
     "sha256": "096904c90c0f7a28501a9179c35f9e65e2e957e2d00d3245dc100026ca79f383",
     "bytes": 3533,
+    "rows": 11,
+    "posts": 11,
+    "disclosed": 11,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-driver-vehicle-standards-agency",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-driver-vehicle-standards-agency/resources/2026-11-17T12-06-45Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-17T12:06:45.665368",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "35de4e3c657d8a560294cab67c208b873dc1ab87519802974b21640123d70895",
+    "bytes": 3550,
     "rows": 11,
     "posts": 11,
     "disclosed": 11,
@@ -10511,6 +10546,23 @@
     "rows": 341,
     "posts": 341,
     "disclosed": 329,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-of-staff-roles-salaries30092019",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-of-staff-roles-salaries30092019/resources/2026-11-05T09-52-31Z-2026-11-06-organogram-senior.csv",
+    "created": "2026-11-05T09:52:31.463861",
+    "lastModified": "",
+    "referenceDate": "2026-11-06",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "7fe8583b790099c561a8a925bee31374ce3ed560b441a072419e75d58d33203d",
+    "bytes": 96959,
+    "rows": 339,
+    "posts": 339,
+    "disclosed": 339,
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
@@ -14499,6 +14551,23 @@
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-high-speed-2",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-high-speed-2/resources/2026-11-17T12-19-26Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-17T12:19:26.865242",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "ad669e4f3bc84d7720d50f6773aa93d5e2b23afc428ee62a8dd62e00638912bb",
+    "bytes": 139414,
+    "rows": 450,
+    "posts": 450,
+    "disclosed": 22,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
    }
   ],
   "IFATE": [
@@ -16362,6 +16431,23 @@
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-maritime-and-coastguard-agency",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-maritime-and-coastguard-agency/resources/2026-11-17T12-24-43Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-17T12:24:43.573557",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "8ae0e8d7e88ad88ba125624927408edf8c77cfef247edacf6700456dfdd83604",
+    "bytes": 5307,
+    "rows": 12,
+    "posts": 12,
+    "disclosed": 12,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
    }
   ],
   "MOD": [
@@ -17861,6 +17947,23 @@
     "rows": 332,
     "posts": 332,
     "disclosed": 79,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-ministry-of-justice",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-ministry-of-justice/resources/2026-11-19T11-09-13Z-2026-09-30-organogram-senior.csv",
+    "created": "2026-11-19T11:09:13.229194",
+    "lastModified": "",
+    "referenceDate": "2026-09-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "7f38c9ba9bc4fb5d4f7e089976b04cc5266caac67f196ed4ceee48a5854ee3d1",
+    "bytes": 96659,
+    "rows": 338,
+    "posts": 338,
+    "disclosed": 77,
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
@@ -21764,6 +21867,23 @@
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-office-of-rail-and-road",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-office-of-rail-and-road/resources/2026-11-17T12-33-29Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-17T12:33:29.514038",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "7ba387ff530d728a30989b7fcc8973571129079dc68151e5c165af35155f447f",
+    "bytes": 11906,
+    "rows": 21,
+    "posts": 21,
+    "disclosed": 8,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
    }
   ],
   "PINS": [
@@ -23839,6 +23959,23 @@
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-transport-focus",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-transport-focus/resources/2026-11-17T12-37-35Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-17T12:37:35.161359",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "9a0aec363787af9b222b228687b58339877e6b44925be969ff7e80befbf10f95",
+    "bytes": 3441,
+    "rows": 9,
+    "posts": 9,
+    "disclosed": 1,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
    }
   ],
   "TH": [
@@ -24446,6 +24583,23 @@
     "confidence": "declared",
     "basis": "url",
     "sha256": "0ce66408c8a98af83e8b2a83ff4194aa2ca252cd8e996f5cba5b81e765bb0649",
+    "bytes": 4447,
+    "rows": 6,
+    "posts": 6,
+    "disclosed": 6,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-trinity-house-lighthouse-service",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-trinity-house-lighthouse-service/resources/2026-11-17T12-36-05Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-17T12:36:05.213713",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "4a8cf2e5ffd5803cbace9a320af28b91d236d835973ddb4e927cf085988b725f",
     "bytes": 4447,
     "rows": 6,
     "posts": 6,
@@ -25874,6 +26028,23 @@
     "blankRows": 0,
     "validApplied": true,
     "juniorRows": 0
+   },
+   {
+    "pkg": "organogram-vehicle-certification-agency",
+    "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-vehicle-certification-agency/resources/2026-11-17T12-04-10Z-2026-10-30-organogram-senior.csv",
+    "created": "2026-11-17T12:04:10.494776",
+    "lastModified": "",
+    "referenceDate": "2026-10-30",
+    "confidence": "declared",
+    "basis": "url",
+    "sha256": "4ffee6d181f23c245ef15ebd9d510c0790e41fdc5ce91b48daa6a9e5e2cdff82",
+    "bytes": 949,
+    "rows": 2,
+    "posts": 2,
+    "disclosed": 1,
+    "blankRows": 0,
+    "validApplied": true,
+    "juniorRows": 0
    }
   ],
   "VOA": [
@@ -26693,83 +26864,6 @@
    "reason": "older-upload"
   },
   {
-   "org": "DFT",
-   "pkg": "organogram-department-for-transport",
-   "date": "2026-10-30",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-10-30T13-33-11Z-2026-10-30-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DFT",
-   "pkg": "organogram-department-for-transport",
-   "date": "2026-10-30",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-10-30T13-35-07Z-2026-10-30-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DFT",
-   "pkg": "organogram-department-for-transport",
-   "date": "2026-10-30",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-10-30T13-43-18Z-2026-10-30-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DFT",
-   "pkg": "organogram-department-for-transport",
-   "date": "2026-10-30",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-10-30T13-43-41Z-2026-10-30-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DFT",
-   "pkg": "organogram-department-for-transport",
-   "date": "2026-10-30",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-10-30T13-44-04Z-2026-10-30-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DFT",
-   "pkg": "organogram-department-for-transport",
-   "date": "2026-10-30",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-10-30T13-45-52Z-2026-10-30-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DFT",
-   "pkg": "organogram-department-for-transport",
-   "date": "2026-10-30",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-for-transport/resources/2026-10-30T13-51-15Z-2026-10-30-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DHSC",
-   "pkg": "organogram-department-of-health",
-   "date": "2021-06-30",
-   "url": "https://ckan.publishing.service.gov.uk/dataset/04427362-663e-49e0-9103-8bc01dcaa2c7/resource/af8e6250-77a7-4cd0-8e7c-70cd7570d1d5/download/senior-civil-servant-transparency-return-q1-2021-to-2022.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DHSC",
-   "pkg": "organogram-department-of-health",
-   "date": "2022-08-31",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-of-health/resources/2022-09-07T21-57-56Z-2022-08-31-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DHSC",
-   "pkg": "organogram-department-of-health",
-   "date": "2022-08-31",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-of-health/resources/2022-10-26T15-25-51Z-2022-08-31-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
-   "org": "DHSC",
-   "pkg": "organogram-department-of-health",
-   "date": "2022-08-31",
-   "url": "https://s3-eu-west-1.amazonaws.com/datagovuk-production-ckan-organogram/organogram-department-of-health/resources/2022-10-28T15-40-13Z-2022-08-31-organogram-senior.csv",
-   "reason": "older-upload"
-  },
-  {
    "org": "FCDO",
    "pkg": "fcdo-organograms",
    "date": "2026-10-28",
@@ -26853,6 +26947,12 @@
    "slug": "department-for-business-and-trade",
    "known": true,
    "note": "post-2023 MoG shell; the data stayed in organogram-department-for-international-trade"
+  },
+  {
+   "org": "HEE",
+   "slug": "health-education-england",
+   "known": false,
+   "note": null
   }
  ],
  "outOfWindow": [
