@@ -38,6 +38,10 @@ export interface AppState {
   scale: Scale;
   disclosure: Disclosure;
   grain: Grain;
+  /** job family id (roles.ts JOB_FAMILIES), or '' for none */
+  fam: string;
+  /** the last Similar roles query, so a shared link reopens it */
+  role: string;
 }
 
 export function defaultState(): AppState {
@@ -45,6 +49,7 @@ export function defaultState(): AppState {
     tab: 'explore', measure: 'medianPay', dimension: 'department',
     depts: [], profs: [], grades: [], ddat: 0, policy: 0, realTerms: false, showTable: false,
     tierB: false, basis: 'raw', scale: 'shared', disclosure: 'all', grain: 'quarter',
+    fam: '', role: '',
   };
 }
 
@@ -60,6 +65,7 @@ export function encodeState(s: AppState): string {
     t: s.tab, m: s.measure, d: s.dimension, dp: s.depts, pf: s.profs, g: s.grades,
     dd: s.ddat, po: s.policy, r: s.realTerms ? 1 : 0, tb: s.showTable ? 1 : 0,
     tr: s.tierB ? 1 : 0, bs: s.basis, sl: s.scale, ds: s.disclosure, gr: s.grain,
+    ...(s.fam ? { fm: s.fam } : {}), ...(s.role ? { rl: s.role } : {}),
   };
   return LZString.compressToEncodedURIComponent(JSON.stringify(packed));
 }
@@ -78,6 +84,8 @@ export function decodeState(hash: string): Partial<AppState> | null {
       scale: oneOf(SCALES, p.sl, 'shared'),
       disclosure: oneOf(DISCLOSURES, p.ds, 'all'),
       grain: oneOf(GRAINS, p.gr, 'quarter'),
+      fam: typeof p.fm === 'string' ? p.fm : '',
+      role: typeof p.rl === 'string' ? p.rl.slice(0, 200) : '',
     };
   } catch { return null; }
 }

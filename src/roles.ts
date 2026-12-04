@@ -136,6 +136,8 @@ const NON_FUNCTION = new Set([
   'other', 'senior', 'lead', 'leader', 'post', 'role', 'vacant', 'vacancy', 'not', 'filled', 'interim', 'acting',
   'temporary', 'secondment', 'seconded', 'london', 'national', 'regional', 'dir', 'chief', 'officer', 'executive',
   'permanent', 'secretary', 'perm', 'sec', 'principal', 'group', 'team', 'unit', 'division', 'a', 'an', 'x', 'tbc',
+  // placeholders filed in the unit column: "N/A", "Not Assigned", "Unallocated"
+  'n', 'na', 'assigned', 'unassigned', 'unallocated', 'none', 'unknown', 'blank',
 ]);
 
 export interface ParsedQuery {
@@ -399,38 +401,60 @@ function findRun(hay: string[], run: string[]): number {
 // Matching posts
 // ---------------------------------------------------------------------------
 
-export type MatchBasis = 'title' | 'unit' | 'profession';
+export type MatchBasis = 'title' | 'unit' | 'reports-to' | 'profession';
 
 /** The words of a title that describe a function, once grade words are gone. */
 export function titleFunction(title: string): string[] {
   return tokens(title).filter((t) => !NON_FUNCTION.has(t));
 }
 
-export interface MatchInput { title: string; unit: string | null; profession: string }
+export interface MatchInput {
+  title: string;
+  unit: string | null;
+  profession: string;
+  /** the job title of the post this one reports to, where the filing gives one */
+  parentTitle?: string | null;
+}
 
 export interface MatchResult { term: string; basis: MatchBasis }
 
 /**
- * Which of `terms` this post matches, and on what. Title first; the unit only
- * when the title names no function; the profession only when both are silent.
+ * Which of `terms` this post matches, and on what.
+ *
+ *   1. the title;
+ *   2. the unit, only when the title names no function ("Deputy Director");
+ *   3. the post it reports to, only when title AND unit are silent, and only
+ *      on a CORE phrase. Measured on the corpus, letting an informative unit
+ *      fall through to the parent filed "DIR - Commercial" under finance
+ *      because its Director General was a finance post; a unit that names a
+ *      job outranks whoever the post reports to;
+ *   4. the published profession, only when title and unit are both silent.
+ *
  * Returns the longest matching term, or null.
  */
-export function matchPost(p: MatchInput, terms: string[], profs: string[] = []): MatchResult | null {
+export function matchPost(p: MatchInput, terms: string[], profs: string[] = [], coreTerms: string[] = []): MatchResult | null {
   // Terms are matched against the whole title, so "Chief Data Officer" keeps
   // its "chief" and "officer"; the grade-stripped words only decide whether
   // the title says anything about the function at all.
   // Longest phrase first, so "data protection officer" is credited rather
   // than the "data protection" it contains.
-  terms = [...terms].sort((a, b) => termTok(b).length - termTok(a).length);
+  const byLength = (list: string[]) => [...list].sort((a, b) => termTok(b).length - termTok(a).length);
+  terms = byLength(terms);
   const title = tokens(p.title);
   for (const term of terms) if (phraseIn(termTok(term), title)) return { term, basis: 'title' };
   if (titleFunction(p.title).length) return null;
+  let unitSilent = true;
   if (p.unit) {
     const unit = tokens(p.unit);
     for (const term of terms) if (phraseIn(termTok(term), unit)) return { term, basis: 'unit' };
-    if (unit.some((t) => !NON_FUNCTION.has(t))) return null;
+    unitSilent = !unit.some((t) => !NON_FUNCTION.has(t));
   }
-  if (profs.includes(p.profession)) return { term: p.profession, basis: 'profession' };
+  if (unitSilent && p.parentTitle) {
+    const parent = tokens(p.parentTitle);
+    const core = new Set(coreTerms);
+    for (const term of terms) if (core.has(term) && phraseIn(termTok(term), parent)) return { term, basis: 'reports-to' };
+  }
+  if (unitSilent && profs.includes(p.profession)) return { term: p.profession, basis: 'profession' };
   return null;
 }
 
@@ -504,4 +528,121 @@ export function dropSuperseded(orgIds: string[], orgs: OrgSpan[]): string[] {
   const present = new Set(orgIds);
   const succ = new Map(orgs.map((o) => [o.id, o.successors]));
   return orgIds.filter((id) => !(succ.get(id) ?? []).some((s) => present.has(s)));
+}
+
+// ---------------------------------------------------------------------------
+// The last published band — for posts whose current filing withholds pay
+// ---------------------------------------------------------------------------
+
+export interface BandHistoryRow extends PayRow { pur: string | null; date: string }
+
+export interface CarriedBand { floor: number; ceil: number; date: string }
+
+/**
+ * Index every published band by post, for carrying forward.
+ *
+ * Only posts with a published Post Unique Reference qualify: without one, two
+ * posts that merely share a title would lend each other a salary.
+ */
+export function bandHistory(rows: BandHistoryRow[]): Map<string, CarriedBand[]> {
+  const out = new Map<string, CarriedBand[]>();
+  for (const r of rows) {
+    if (!r.pur || !r.disclosed || r.floor == null || r.ceil == null) continue;
+    const k = `${r.org}|${r.pur}`;
+    const list = out.get(k);
+    const b = { floor: r.floor, ceil: r.ceil, date: r.date };
+    if (list) list.push(b); else out.set(k, [b]);
+  }
+  for (const list of out.values()) list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return out;
+}
+
+/**
+ * The most recent band this post published before `date`, no older than
+ * `maxYears`. Pay awards move a band by a few per cent a year, so an old band
+ * is a floor on today's pay rather than a reading of it; the caller prints
+ * its date beside it.
+ */
+export function lastBand(hist: Map<string, CarriedBand[]>, org: string, pur: string | null, date: string, maxYears = 3): CarriedBand | null {
+  if (!pur) return null;
+  const list = hist.get(`${org}|${pur}`);
+  if (!list) return null;
+  const limit = `${Number(date.slice(0, 4)) - maxYears}${date.slice(4)}`;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const b = list[i];
+    if (b.date >= date) continue;
+    return b.date >= limit ? b : null;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Row-level series — what Explore draws when a job family is selected
+//
+// The cubes hold no job titles, so a family view has to be counted from the
+// post rows themselves: one chosen filing per organisation per period (the
+// same rule as every cube series), the rows that match the family, grouped.
+// ---------------------------------------------------------------------------
+
+export type RowMeasure = 'medianPay' | 'p25' | 'p75' | 'headcount' | 'disclosureRate';
+export const ROW_MEASURES: RowMeasure[] = ['medianPay', 'p25', 'p75', 'headcount', 'disclosureRate'];
+
+export interface RowSeriesInput {
+  /** rows already restricted to the chosen filings and the matching family */
+  rows: (PayRow & { group: string; period: number })[];
+  periods: number;
+  measure: RowMeasure;
+  /** multiply money in period i by this (real terms); 1 for cash */
+  deflator: (period: number) => number;
+}
+
+export interface RowGroup {
+  key: string;
+  lo: (number | null)[];
+  hi: (number | null)[];
+  values: (number | null)[];
+  n: number[];
+  headcount: number[];
+  disclosureRate: (number | null)[];
+  orgsFiled: number[];
+}
+
+const nearestRank = (sorted: number[], q: number): number | null =>
+  sorted.length ? sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)] : null;
+
+/**
+ * Banded quantiles are taken edge by edge: the median of the published
+ * floors to the median of the published ceilings, which is what the cubes
+ * report. Nearest-rank, so every bound is a band edge someone published.
+ */
+export function rowSeries(inp: RowSeriesInput): RowGroup[] {
+  const q = inp.measure === 'p25' ? 0.25 : inp.measure === 'p75' ? 0.75 : 0.5;
+  const byGroup = new Map<string, (PayRow & { period: number })[][]>();
+  for (const r of inp.rows) {
+    if (r.status === 'eliminated') continue;
+    let g = byGroup.get(r.group);
+    if (!g) { g = Array.from({ length: inp.periods }, () => []); byGroup.set(r.group, g); }
+    g[r.period].push(r);
+  }
+  const out: RowGroup[] = [];
+  for (const [key, per] of byGroup) {
+    const grp: RowGroup = {
+      key, lo: [], hi: [], values: [], n: [], headcount: [], disclosureRate: [], orgsFiled: [],
+    };
+    per.forEach((rows, p) => {
+      const paid = rows.filter((r) => r.disclosed && r.floor != null && r.ceil != null);
+      const d = inp.deflator(p);
+      const floors = paid.map((r) => r.floor! * d).sort((a, b) => a - b);
+      const ceils = paid.map((r) => r.ceil! * d).sort((a, b) => a - b);
+      grp.headcount.push(rows.length);
+      grp.n.push(inp.measure === 'headcount' || inp.measure === 'disclosureRate' ? rows.length : paid.length);
+      grp.disclosureRate.push(rows.length ? paid.length / rows.length : null);
+      grp.orgsFiled.push(new Set(rows.map((r) => r.org)).size);
+      if (inp.measure === 'headcount') { grp.values.push(rows.length || null); grp.lo.push(null); grp.hi.push(null); }
+      else if (inp.measure === 'disclosureRate') { grp.values.push(rows.length ? paid.length / rows.length : null); grp.lo.push(null); grp.hi.push(null); }
+      else { grp.values.push(null); grp.lo.push(nearestRank(floors, q)); grp.hi.push(nearestRank(ceils, q)); }
+    });
+    out.push(grp);
+  }
+  return out;
 }

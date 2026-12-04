@@ -21,7 +21,7 @@ import {
   loadHighEarners, loadSsrbGap, NON_SCS_GRADES,
   type SsrbGap,
   type DataSet, type Filter, type Measure, type Dimension, type SeriesResult,
-  type SeriesGroup, type ChangelogEntry, type Grain, type HighEarners,
+  type SeriesGroup, type ChangelogEntry, type Grain, type HighEarners, type Tier,
 } from './data';
 import {
   lineChart, barChart, stackedArea, fanChart, legend, seriesTable,
@@ -40,8 +40,8 @@ import {
   type PostRow, type PostGroup, type PostSort, type OrgNode,
 } from './posts';
 import {
-  parseQuery, matchPost, payStats, dropSuperseded,
-  type JobFamily, type MatchBasis, type MatchResult, type PayRow, type PayStats,
+  parseQuery, matchPost, payStats, dropSuperseded, bandHistory, lastBand, JOB_FAMILIES, rowSeries, ROW_MEASURES,
+  type JobFamily, type RowMeasure, type CarriedBand, type MatchBasis, type MatchResult, type PayRow, type PayStats,
 } from './roles';
 import {
   loadBenchmarks, scsPayBands, ssrbMarketComparison,
@@ -340,7 +340,7 @@ interface Display {
  * the number the palette validates for; the fifth slot is "Other", drawn in
  * the ghost ink, and the table twin still carries every group.
  */
-function buildDisplay(result: SeriesResult, filter: Filter, dimension: Dimension, measure: Measure): Display {
+function buildDisplay(result: SeriesResult, filter: Filter, dimension: Dimension, measure: Measure, allowOther = true): Display {
   const banded = isBandedMeasure(measure);
   const ordinal = dimension === 'grade';
   const groups = [...result.groups];
@@ -394,7 +394,7 @@ function buildDisplay(result: SeriesResult, filter: Filter, dimension: Dimension
   if (rest.length) {
     const rf = restrictFilter(filter, dimension, otherKeys, result.notes.constantScope);
     let merged: SeriesGroup | null = null;
-    if (rf) {
+    if (rf && allowOther) {
       try { merged = series(ds, rf, measure, 'none').groups[0] ?? null; } catch { merged = null; }
     }
     const names = rest.map((g) => g.label);
@@ -677,6 +677,10 @@ function filterChips(): HTMLElement | null {
   state.depts.forEach((i) => { const o = ds.meta.orgs[i]; if (o) chips.push(chip(o.id, () => update({ depts: state.depts.filter((x) => x !== i) }))); });
   state.profs.forEach((i) => { const p = ds.meta.profs[i]; if (p) chips.push(chip(p, () => update({ profs: state.profs.filter((x) => x !== i) }))); });
   state.grades.forEach((i) => { const g = ds.meta.grades[i]; if (g) chips.push(chip(g, () => update({ grades: state.grades.filter((x) => x !== i) }))); });
+  if (state.fam) {
+    const f = JOB_FAMILIES.find((x) => x.id === state.fam);
+    if (f) chips.push(chip(`Job family: ${f.label}`, () => update({ fam: '' })));
+  }
   if (state.ddat === 1) chips.push(chip('DDaT only', () => update({ ddat: 0 })));
   if (state.policy === 1) chips.push(chip('Policy only', () => update({ policy: 0 })));
   if (state.realTerms) chips.push(chip(`${facts.yearTo} prices`, () => update({ realTerms: false })));
@@ -691,7 +695,7 @@ function filterChips(): HTMLElement | null {
       ...chips,
       h('button', {
         class: 'mini-link', type: 'button',
-        onClick: () => update({ depts: [], profs: [], grades: [], ddat: 0, policy: 0, realTerms: false, tierB: false, basis: 'raw', disclosure: 'all', grain: BASELINE.grain }),
+        onClick: () => update({ depts: [], profs: [], grades: [], ddat: 0, policy: 0, realTerms: false, tierB: false, basis: 'raw', disclosure: 'all', grain: BASELINE.grain, fam: '' }),
       }, ['clear all']),
     ]),
   ]);
@@ -1787,7 +1791,7 @@ function limitsLine(res: SeriesResult, g: SeriesGroup): HTMLElement {
 
   return append(h('div', {}), [
     h('div', { class: 'rank-note' }, [
-      `n = ${num(n)} at ${li >= 0 ? res.periods[li] : '—'}${thin ? ' — below the floor of 30, so this is a reading rather than a trend' : ''}` +
+      `n = ${num(n)} at ${li >= 0 ? res.periods[li] : '—'}${thin ? ` — below the floor of ${floor}, so this is a reading rather than a trend` : ''}` +
       `${li >= 0 ? ` · disclosure ${share(g.disclosureRate[li])}` : ''}${thinNote} · ${res.notes.realTerms ? `real terms, ${res.notes.baseYear} £` : 'cash terms'}.`,
     ]),
   ]);
@@ -1905,17 +1909,25 @@ const dimensionLabel = (d: Dimension): string => (({
 // ---------------------------------------------------------------------------
 
 function viewExplore(): HTMLElement {
+  const fam = state.fam ? JOB_FAMILIES.find((f) => f.id === state.fam) : null;
+  if (fam) return viewExploreFamily(fam);
   const filter = toFilter();
-  const measure = state.measure;
+  const res = sliceResult(series(ds, filter, state.measure, state.dimension), filter.periodRange);
+  const disp = buildDisplay(res, filter, state.dimension, state.measure);
+  const root = h('section', { class: 'ex', 'aria-label': 'Explore' });
+  root.append(toolbar(), ...exploreBody(res, disp));
+  return root;
+}
+
+/** Readout, chart and limits for one result — shared by the cube view and the
+ *  job-family view, which differ only in where the numbers come from. */
+function exploreBody(res: SeriesResult, disp: Display, totalRes?: SeriesResult): HTMLElement[] {
+  const measure = res.notes.measure;
   const banded = isBandedMeasure(measure);
   const fmt = measureFormat(measure);
-  const res = sliceResult(series(ds, filter, measure, state.dimension), filter.periodRange);
-  const disp = buildDisplay(res, filter, state.dimension, measure);
   const li = lastPopulatedIdx(res);
-
-  const root = h('section', { class: 'ex', 'aria-label': 'Explore' });
-  root.append(toolbar());
-  root.append(readoutHud(res, disp, banded, fmt));
+  const root = h('div', { style: { display: 'contents' } });
+  root.append(readoutHud(res, disp, banded, fmt, totalRes));
 
   const host = h('div', { class: 'chart-host' });
   const tableSlot = h('div', { class: 'hidden' }, [banded ? bandTable(res, disp.all, fmt) : pointTable(res, disp.all, fmt)]);
@@ -1945,20 +1957,26 @@ function viewExplore(): HTMLElement {
   ]);
   root.append(stage);
 
-  if (li < 0) {
+  const nothingDrawable = banded && disp.drawn.every((x) => x.values.every((v) => v == null));
+  if (li < 0 || nothingDrawable) {
     host.append(append(h('div', { class: 'fs-warn' }), [
       h('div', { class: 'label' }, ['Nothing to draw with these settings']),
       h('p', { class: 'rank-note' }, [
-        res.notes.caveats[0] ?? 'No organisation in scope filed anything in the selected periods.',
+        nothingDrawable && li >= 0
+          ? `No group has ${res.notes.nFloor} or more posts with published pay in any period, so there is no trend to draw. The table has every band; posts and disclosure rate can still be charted.`
+          : res.notes.caveats[0] ?? 'No organisation in scope filed anything in the selected periods.',
         state.basis === 'constant-scope'
           ? ' Constant scope keeps only bodies that filed in every period: use yearly periods, fewer bodies, or "As published".'
           : ' Widen the scope or clear a filter.',
       ]),
     ]));
-  } else if (banded && state.dimension === 'none' && disp.all[0]) {
+  } else if (banded && disp.all.length === 1) {
+    // A point resting on too few published bands is not drawn, in the
+    // channel as on the lines.
     const g = disp.all[0];
+    const keep = (i: number) => (g.n[i] ?? 0) >= res.notes.nFloor;
     fanChart(host, {
-      labels: res.periods, lo: g.lo, mid: new Array(res.periods.length).fill(null), hi: g.hi,
+      labels: res.periods, lo: g.lo.map((v, i) => (keep(i) ? v : null)), mid: new Array(res.periods.length).fill(null), hi: g.hi.map((v, i) => (keep(i) ? v : null)),
       color: colorFor(0), yFormat: fmt, height: 420,
       title: `${measureLabel(measure)} over time, as bounds`,
       desc: 'The channel runs from the lower to the upper edge of the published band.',
@@ -1986,6 +2004,137 @@ function viewExplore(): HTMLElement {
 
   const lim = limitsStrip(res, disp, li);
   root.append(lim.strip, lim.notes);
+  return [root];
+}
+
+// ---------------------------------------------------------------------------
+// Explore by job family — counted from the post rows
+//
+// The cubes aggregate away the job title, so a family cannot be a cube
+// filter. With a family selected, Explore loads the post shards and counts
+// the series itself: the same one-filing-per-organisation-per-period rule,
+// the same filters, the family's default phrases. Medians are edge by edge,
+// as in the cubes. The trend floor drops to FAMILY_N_FLOOR because a family
+// is a small population; every point still carries its n.
+// ---------------------------------------------------------------------------
+
+const FAMILY_N_FLOOR = 10;
+
+function familyResult(rows: PostRow[], fam: JobFamily, measure: RowMeasure, dimension: Dimension): SeriesResult {
+  const filter = toFilter({ constantScope: false });
+  const pi = periodIndex(ds, filter.grain ?? BASELINE.grain);
+  const meta = ds.meta;
+  const tiers: Tier[] = state.tierB ? ['A', 'B'] : ['A'];
+  const split = tiers.length > 1;
+  const spans = meta.orgs.map((o) => ({ id: o.id, successors: o.successors }));
+
+  // which (org, dateIdx) is the chosen filing for which period
+  const chosenAt = new Map<string, number>();
+  pi.periods.forEach((_p, p) => {
+    const filed = meta.orgs.filter((o, oi) => tiers.includes(o.tier) && pi.chosen[oi][p] >= 0).map((o) => o.id);
+    const keep = new Set(dropSuperseded(filed, spans));
+    meta.orgs.forEach((o, oi) => { if (keep.has(o.id)) chosenAt.set(`${o.id}|${pi.chosen[oi][p]}`, p); });
+  });
+
+  const terms = familyTerms(fam);
+  const parentOf = parentTitleOf(rows);
+  const cache = new Map<string, boolean>();
+  const orgById = new Map(meta.orgs.map((o, i) => [o.id, { o, i }]));
+  const labels = new Map<string, string>();
+  const input: (PayRow & { group: string; period: number })[] = [];
+  for (const r of rows) {
+    const period = chosenAt.get(`${r.org}|${r.dateIdx}`);
+    if (period == null) continue;
+    const oi = orgById.get(r.org);
+    if (!oi) continue;
+    if (filter.orgs && !filter.orgs.has(oi.i)) continue;
+    if (filter.grades ? !filter.grades.has(r.band) : NON_SCS_GRADES.includes(r.grade)) continue;
+    if (filter.profs && !filter.profs.has(r.prof)) continue;
+    if (filter.ddat === true && !r.ddat) continue;
+    if (filter.policy === true && !r.pol) continue;
+    const parentTitle = parentOf(r);
+    const k = `${r.title}\u0000${r.unit ?? ''}\u0000${r.profession}\u0000${parentTitle ?? ''}`;
+    let hit = cache.get(k);
+    if (hit === undefined) { hit = !!matchPost({ title: r.title, unit: r.unit, profession: r.profession, parentTitle }, terms, fam.profs, fam.core); cache.set(k, hit); }
+    if (!hit) continue;
+
+    let key: string, label: string;
+    switch (dimension) {
+      case 'grade': key = `g${r.band}`; label = r.grade; break;
+      case 'department': case 'organisation': key = r.org; label = oi.o.name; break;
+      case 'profession': key = `p${r.prof}`; label = r.profession; break;
+      case 'ddatPolicy': key = r.ddat ? 'ddat' : r.pol ? 'policy' : 'other'; label = r.ddat ? 'DDaT roles' : r.pol ? 'Policy roles' : 'Other roles'; break;
+      case 'family': key = `f${oi.o.family}`; label = oi.o.family; break;
+      default: key = 'all'; label = fam.label;
+    }
+    if (split) { key += `|${oi.o.tier}`; label += oi.o.tier === 'B' ? ' (wider sector)' : ' (SCS)'; }
+    labels.set(key, label);
+    input.push({ org: r.org, dateIdx: r.dateIdx, status: r.status, disclosed: r.disclosed, floor: r.floor, ceil: r.ceil, group: key, period });
+  }
+
+  const cpih = meta.cpih.index;
+  const cpihYears = Object.keys(cpih).map(Number).sort((a, b) => a - b);
+  const baseYear = cpihYears.length ? cpihYears[cpihYears.length - 1] : null;
+  const nominalYears = new Set<number>();
+  const deflator = (p: number) => {
+    if (!state.realTerms || baseYear == null || measure === 'headcount' || measure === 'disclosureRate') return 1;
+    const y = pi.periods[p].year;
+    const idx = cpih[String(y)];
+    if (idx == null) { nominalYears.add(y); return 1; }
+    return cpih[String(baseYear)] / idx;
+  };
+  const groups: SeriesGroup[] = rowSeries({ rows: input, periods: pi.periods.length, measure, deflator }).map((g) => ({
+    ...g,
+    label: labels.get(g.key) ?? g.key,
+    thin: g.n.map((n) => n < FAMILY_N_FLOOR),
+  }));
+
+  const notes = { ...series(ds, filter, isBandedMeasure(measure) ? 'medianPay' : measure, 'none').notes };
+  return {
+    periods: pi.periods.map((p) => p.label),
+    periodKeys: pi.periods.map((p) => p.key),
+    periodEnds: pi.periods.map((p) => p.end),
+    groups,
+    notes: {
+      ...notes,
+      measure, banded: isBandedMeasure(measure), nFloor: FAMILY_N_FLOOR,
+      reweighted: false, reweightCoverage: [], constantScope: false, constantScopeRequested: false,
+      realTerms: state.realTerms && isBandedMeasure(measure), baseYear,
+      nominalYears: [...nominalYears].sort(),
+      caveats: [
+        `Job family "${fam.label}": counted from the post records, matched on the family's default phrases `
+        + '(title, then unit, then the post reported to, then profession). Tune the phrases on the Similar roles tab.',
+        `A point needs ${FAMILY_N_FLOOR} posts with published pay to be drawn — lower than the ${N_FLOOR} the whole-corpus views use, because a family is a small population.`,
+        ...(state.basis !== 'raw' ? ['The grade-reweighted and constant-scope bases apply to whole-corpus views only; this view is as published.'] : []),
+      ],
+    },
+  };
+}
+
+function viewExploreFamily(fam: JobFamily): HTMLElement {
+  const root = h('section', { class: 'ex', 'aria-label': 'Explore' });
+  root.append(toolbar());
+  const status = h('div', { class: 'beat-status' });
+  root.append(status);
+  if (!(ROW_MEASURES as string[]).includes(state.measure)) {
+    status.append(h('span', {}, [
+      `${measureLabel(state.measure)} is not available for a job family, because it needs the whole-corpus cubes. `
+      + 'Choose median, a quartile, posts or disclosure rate, or clear the job family.',
+    ]));
+    return root;
+  }
+  const measure = state.measure as RowMeasure;
+  const token = renderToken;
+  loadTierRows(state.tierB ? ['A', 'B'] : ['A'], status).then((rows) => {
+    if (token !== renderToken) return;
+    const filter = toFilter({ constantScope: false });
+    const res = familyResult(rows, fam, measure, state.dimension);
+    const total = state.dimension === 'none' ? res : familyResult(rows, fam, measure, 'none');
+    const disp = buildDisplay(res, filter, state.dimension, measure, false);
+    root.append(...exploreBody(res, disp, total));
+  }).catch((err) => {
+    if (token === renderToken) clear(status).append(h('span', {}, [`Could not load the post records: ${String(err)}`]));
+  });
   return root;
 }
 
@@ -2010,6 +2159,7 @@ function toolbar(): HTMLElement {
   };
   const GRAINS: [Grain, string][] = [['year', GRAIN_LABEL.year], ['half', GRAIN_LABEL.half], ['quarter', GRAIN_LABEL.quarter], ['date', GRAIN_LABEL.date]];
   bar.append(
+    select('Job family', [['', 'All roles'], ...JOB_FAMILIES.map((f) => [f.id, f.label] as [string, string])], state.fam, (v) => { hiddenSeries.clear(); update({ fam: v }); }),
     select('Measure', MEASURES, state.measure, (m) => update({ measure: m })),
     select('Break down by', DIMENSIONS, state.dimension, (d) => { hiddenSeries.clear(); update({ dimension: d }); }),
     select('Money', [['cash', 'Cash'], ['real', `${facts.yearTo} prices (CPIH)`]] as ['cash' | 'real', string][], state.realTerms ? 'real' : 'cash', (v) => update({ realTerms: v === 'real' })),
@@ -2047,12 +2197,11 @@ function toolbar(): HTMLElement {
   return wrap;
 }
 
-function readoutHud(res: SeriesResult, disp: Display, banded: boolean, fmt: (n: number | null) => string): HTMLElement {
+function readoutHud(res: SeriesResult, disp: Display, banded: boolean, fmt: (n: number | null) => string, totalOverride?: SeriesResult): HTMLElement {
   const total = disp.all.length === 1 ? disp.all[0] : null;
   // The headline figure is the whole selection, not the largest group.
   const totalFilter = toFilter();
-  const totalRes = state.dimension === 'none' ? res
-    : sliceResult(series(ds, totalFilter, state.measure, 'none'), totalFilter.periodRange);
+  const totalRes = totalOverride ?? (state.dimension === 'none' ? res : null) ?? sliceResult(series(ds, totalFilter, state.measure, 'none'), totalFilter.periodRange);
   const g = totalRes.groups[0];
   const tli = lastPopulatedIdx(totalRes), tfi = firstPopulatedIdx(totalRes);
 
@@ -2121,7 +2270,7 @@ function limitsStrip(res: SeriesResult, disp: Display, li: number): { strip: HTM
 
   const strip = h('div', { class: 'fs-transport fs-limits', role: 'note', 'aria-label': 'Limits' });
   strip.append(h('div', { class: 'row' }, [
-    h('span', {}, [h('b', {}, [`n = ${num(n)}`]), ` ${notes.banded ? 'posts with a published band' : 'posts'} under this filter${thin ? ' — below the floor of 30' : ''}`]),
+    h('span', {}, [h('b', {}, [`n = ${num(n)}`]), ` ${notes.banded ? 'posts with a published band' : 'posts'} under this filter${thin ? ` — below the floor of ${notes.nFloor}` : ''}`]),
     // NOT "± £2,500". A tolerance about a midpoint is precisely the invented
     // figure beat 03 refuses: there is no midpoint in this data, only edges.
     notes.banded ? h('span', {}, [`${gbp(ds.binWidth)} band, floor and ceiling — no midpoint`]) : h('span', {}, ['counts, not pay: no band uncertainty']),
@@ -2275,7 +2424,21 @@ function ledgerTable(groups: PostGroup[]): HTMLElement {
   const gradeNames = [...new Set(groups.map((g) => g.grade))]
     .sort((a, b) => ds.meta.grades.indexOf(a) - ds.meta.grades.indexOf(b));
 
-  let text = '', org = '', grade = '', disclosedOnly = true, scsOnly = true;
+  // A grade chosen elsewhere (Explore, Similar roles) opens the ledger on it.
+  let text = '', org = '', disclosedOnly = true, scsOnly = true;
+  let grade = state.grades.length === 1 ? ds.meta.grades[state.grades[0]] ?? '' : '';
+  let famId = state.fam;
+  const famHit = new Map<string, boolean>();
+  const inFamily = (g: PostGroup): boolean => {
+    const f = JOB_FAMILIES.find((x) => x.id === famId);
+    if (!f) return true;
+    let v = famHit.get(g.key);
+    if (v === undefined) {
+      v = !!matchPost({ title: g.title, unit: g.unit, profession: g.profession }, familyTerms(f), f.profs, f.core);
+      famHit.set(g.key, v);
+    }
+    return v;
+  };
   let sort: PostSort = 'latestFloor';
   let page = 0;
 
@@ -2299,14 +2462,19 @@ function ledgerTable(groups: PostGroup[]): HTMLElement {
   ] as [PostSort, string][]) sortSel.append(new Option(l, v));
   const discChip = h('button', { class: 'chip on', type: 'button', 'aria-pressed': 'true' }, ['Pay published only']);
   const scsChip = h('button', { class: 'chip on', type: 'button', 'aria-pressed': 'true' }, ['SCS grades only']);
-  controls.append(search, orgSel, gradeSel, sortSel, discChip, scsChip);
+  gradeSel.value = grade;
+  const famSel = h('select', { class: 'beat-field', 'aria-label': 'Job family' }) as HTMLSelectElement;
+  famSel.append(new Option('All job families', ''));
+  for (const f of JOB_FAMILIES) famSel.append(new Option(f.label, f.id, f.id === famId, f.id === famId));
+  famSel.addEventListener('change', () => { famId = famSel.value; famHit.clear(); page = 0; draw(); });
+  controls.append(search, famSel, orgSel, gradeSel, sortSel, discChip, scsChip);
 
   const host = h('div', {});
   const foot = h('div', { class: 'rank-note' });
 
   const draw = () => {
     const matched = searchPosts(groups, { text, orgs: org ? [org] : null, bands: null, disclosedOnly, scsOnly, sort })
-      .filter((g) => !grade || g.grade === grade);
+      .filter((g) => (!grade || g.grade === grade) && inFamily(g));
     const shown = matched.slice(0, (page + 1) * LEDGER_PAGE);
 
     // One scale for every sparkline on screen, so two rows can be compared.
@@ -2429,16 +2597,59 @@ const ROLE_PAGE = 40;
 
 interface RoleHit { row: PostRow; term: string; basis: MatchBasis }
 
+/** Load every post shard for the given tiers, reporting progress into `status`. */
+async function loadTierRows(tiers: Tier[], status: HTMLElement): Promise<PostRow[]> {
+  const ids = ds.meta.orgs.filter((o) => tiers.includes(o.tier)).map((o) => o.id);
+  const out: PostRow[] = [];
+  const failed: string[] = [];
+  let done = 0;
+  const tick = () => clear(status).append(
+    h('span', { class: 'spin' }),
+    h('span', {}, [`Loading post records… ${done} of ${ids.length} organisations`]),
+  );
+  tick();
+  const queue = [...ids];
+  const worker = async () => {
+    for (;;) {
+      const id = queue.shift();
+      if (!id) return;
+      try { out.push(...await loadPosts(ds, id)); } catch { failed.push(id); }
+      done++; tick();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker));
+  clear(status);
+  if (failed.length) status.append(h('span', {}, [`${failed.length} shard${failed.length === 1 ? '' : 's'} failed to load (${failed.join(', ')}); figures exclude them.`]));
+  return out;
+}
+
+/** The title of the post each row reports to, from the same filing. */
+function parentTitleOf(rows: PostRow[]): (r: PostRow) => string | null {
+  const byPur = new Map<string, string>();
+  for (const r of rows) if (r.pur) byPur.set(`${r.org}|${r.dateIdx}|${r.pur}`, r.title);
+  return (r) => (r.reportsTo ? byPur.get(`${r.org}|${r.dateIdx}|${r.reportsTo}`) ?? null : null);
+}
+
+const familyTerms = (f: JobFamily) => [...f.core, ...f.related];
+
+/** Similar-roles choices survive a re-render (the topbar toggle re-renders the page). */
+const roleUi: { familyId: string | null; own: string; off: Set<string>; grade: string } = {
+  familyId: null, own: '', off: new Set(), grade: '',
+};
+
 function roleFinder(): HTMLElement {
   const wrap = h('div', { class: 'card' });
   wrap.append(h('div', { class: 'card-head' }, [append(h('div', {}), [
     h('h3', {}, ['Similar roles']),
-    h('div', { class: 'card-sub' }, ['Describe a role, e.g. "data governance deputy director". Grade words set the grade; the rest maps to a job family of the names departments use for it.']),
+    h('div', { class: 'card-sub' }, [
+      'Describe a role, e.g. "data governance deputy director". Grade words set the grade; the rest maps to a job family of the names departments use for it.'
+      + (state.tierB ? ' Core departments and the wider sector are shown separately.' : ' Switch on "+ Wider sector" above to add the wider public sector alongside.'),
+    ]),
   ])]));
   const controls = h('div', { class: 'beat-controls' });
   const input = h('input', {
     class: 'beat-field', type: 'search', placeholder: 'Describe a role, e.g. data governance deputy director',
-    'aria-label': 'Describe a role', style: { flex: '1 1 260px' },
+    'aria-label': 'Describe a role', style: { flex: '1 1 260px' }, value: state.role,
   }) as HTMLInputElement;
   const go = h('button', { class: 'chip', type: 'button' }, ['Find similar roles']);
   const gradeSel = h('select', { class: 'beat-field', 'aria-label': 'Grade' }) as HTMLSelectElement;
@@ -2447,9 +2658,8 @@ function roleFinder(): HTMLElement {
     const m = /^(SCS\d)/.exec(g);
     if (m) gradeSel.append(new Option(g, m[1]));
   }
-  const tierSel = h('select', { class: 'beat-field', 'aria-label': 'Population' }) as HTMLSelectElement;
-  tierSel.append(new Option('Tier A — the SCS spine', 'A'), new Option('Tier B — wider public sector', 'B'));
-  controls.append(input, go, gradeSel, tierSel);
+  gradeSel.value = roleUi.grade;
+  controls.append(input, go, gradeSel);
 
   const familyRow = h('div', { class: 'beat-controls' });
   const termRow = h('div', { class: 'beat-controls' });
@@ -2457,113 +2667,117 @@ function roleFinder(): HTMLElement {
   const body = h('div', {});
   wrap.append(controls, familyRow, termRow, status, body);
 
-  let family: JobFamily | null = null;
-  let ownWords = '';
-  const off = new Set<string>();
+  const tiers: Tier[] = state.tierB ? ['A', 'B'] : ['A'];
+  let families: JobFamily[] = [];
+  const family = () => JOB_FAMILIES.find((f) => f.id === roleUi.familyId) ?? null;
   let rows: PostRow[] | null = null;
-  let loadedTier = '';
+  let parentOf: ((r: PostRow) => string | null) | null = null;
 
-  const activeTerms = (): string[] => {
-    const all = [...(family ? [...family.core, ...family.related, ...(family.wider ?? [])] : []), ...(ownWords ? [ownWords] : [])];
-    return [...new Set(all)].filter((t) => !off.has(t));
+  const allTermsOf = () => {
+    const f = family();
+    return [...new Set([...(f ? [...familyTerms(f), ...(f.wider ?? [])] : []), ...(roleUi.own ? [roleUi.own] : [])])];
   };
 
-  const ensureRows = async (): Promise<PostRow[] | null> => {
-    const tier = tierSel.value;
-    if (rows && loadedTier === tier) return rows;
-    const ids = ds.meta.orgs.filter((o) => o.tier === tier).map((o) => o.id);
-    const out: PostRow[] = [];
-    const failed: string[] = [];
-    let done = 0;
-    const tick = () => clear(status).append(
-      h('span', { class: 'spin' }),
-      h('span', {}, [`Loading post records… ${done} of ${ids.length} organisations`]),
-    );
-    tick();
-    const queue = [...ids];
-    const worker = async () => {
-      for (;;) {
-        const id = queue.shift();
-        if (!id) return;
-        try { out.push(...await loadPosts(ds, id)); } catch { failed.push(id); }
-        done++; tick();
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker));
-    if (failed.length) {
-      clear(status).append(h('span', {}, [`${failed.length} shard${failed.length === 1 ? '' : 's'} failed to load (${failed.join(', ')}); figures below exclude them.`]));
-    }
-    rows = out; loadedTier = tier;
-    return rows;
-  };
-
-  const drawFamilies = (families: JobFamily[]) => {
+  const drawFamilies = () => {
     clear(familyRow);
-    if (!families.length && !ownWords) return;
+    if (!families.length && !roleUi.own) return;
     familyRow.append(h('span', { class: 'metric-label', style: { alignSelf: 'center' } }, ['Job family']));
-    const opts: (JobFamily | null)[] = [...families.slice(0, 4), null];
-    for (const f of opts) {
-      const on = f === family;
+    const cur = family();
+    for (const f of [...families.slice(0, 4), null]) {
+      const on = f === cur || (!f && !cur);
       const b = h('button', { class: `chip${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on) },
         [f ? f.label : 'None — my words only']);
-      b.addEventListener('click', () => { family = f; off.clear(); seedOff(); drawFamilies(families); run(); });
+      b.addEventListener('click', () => {
+        roleUi.familyId = f?.id ?? null;
+        roleUi.off = new Set(f?.wider ?? []);
+        drawFamilies(); run();
+      });
       familyRow.append(b);
     }
-  };
-
-  const seedOff = () => { for (const t of family?.wider ?? []) off.add(t); };
-
-  const run = async () => {
-    const token = renderToken;
-    const all = await ensureRows();
-    if (token !== renderToken || !all) return;
-    const grade = gradeSel.value;
-    const terms = activeTerms();
-    const allProfs = family?.profs ?? [];
-    const profs = allProfs.filter((p) => !off.has(p));
-
-    // Every candidate post in the population at the chosen grade. Matched
-    // twice: against the whole family, so a switched-off phrase still shows
-    // what it would add, and against the phrases left on, which decide.
-    const hits: RoleHit[] = [];
-    const pool: PostRow[] = [];
-    const termCount = new Map<string, number>();
-    const allTerms = [...new Set([...(family ? [...family.core, ...family.related, ...(family.wider ?? [])] : []), ...(ownWords ? [ownWords] : [])])];
-    const countCache = new Map<string, MatchResult | null>();
-    const keepCache = new Map<string, MatchResult | null>();
-    for (const r of all) {
-      if (NON_SCS_GRADES.includes(r.grade)) continue;
-      if (grade && !r.grade.startsWith(grade)) continue;
-      pool.push(r);
-      const k = `${r.title}\u0000${r.unit ?? ''}\u0000${r.profession}`;
-      const p = { title: r.title, unit: r.unit, profession: r.profession };
-      let c = countCache.get(k);
-      if (c === undefined) { c = matchPost(p, allTerms, allProfs); countCache.set(k, c); }
-      if (!c) continue;
-      termCount.set(c.term, (termCount.get(c.term) ?? 0) + 1);
-      let m = keepCache.get(k);
-      if (m === undefined) { m = matchPost(p, terms, profs); keepCache.set(k, m); }
-      if (m) hits.push({ row: r, term: m.term, basis: m.basis });
-    }
-    drawTerms([...allTerms, ...allProfs], termCount);
-    if (token !== renderToken) return;
-    renderRoleResults(body, status, hits, pool, grade);
   };
 
   const drawTerms = (allTerms: string[], counts: Map<string, number>) => {
     clear(termRow);
     if (!allTerms.length) return;
+    const f = family();
     termRow.append(h('span', { class: 'metric-label', style: { alignSelf: 'center' } }, ['Phrases matched (post-filings)']));
     for (const t of allTerms) {
-      const on = !off.has(t);
-      const n = counts.get(t) ?? 0;
+      const on = !roleUi.off.has(t);
       const b = h('button', {
         class: `chip${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on),
-        title: family?.wider?.includes(t) ? 'A looser phrase: finds real examples and false friends. Off by default.'
-          : family?.profs.includes(t) ? 'Published profession — counts only where the title and unit are both silent.' : '',
-      }, [`${family?.profs.includes(t) ? 'profession: ' : ''}${t} · ${num(n)}`]);
-      b.addEventListener('click', () => { if (off.has(t)) off.delete(t); else off.add(t); run(); });
+        title: f?.wider?.includes(t) ? 'A looser phrase: finds real examples and false friends. Off by default.'
+          : f?.profs.includes(t) ? 'Published profession — counts only where the title and unit are both silent.' : '',
+      }, [`${f?.profs.includes(t) ? 'profession: ' : ''}${t} · ${num(counts.get(t) ?? 0)}`]);
+      b.addEventListener('click', () => { if (roleUi.off.has(t)) roleUi.off.delete(t); else roleUi.off.add(t); run(); });
       termRow.append(b);
+    }
+  };
+
+  const run = async () => {
+    const token = renderToken;
+    if (!rows) {
+      rows = await loadTierRows(tiers, status);
+      parentOf = parentTitleOf(rows);
+    }
+    if (token !== renderToken) return;
+    const grade = gradeSel.value;
+    roleUi.grade = grade;
+    const f = family();
+    const allTerms = allTermsOf();
+    const terms = allTerms.filter((t) => !roleUi.off.has(t));
+    const allProfs = f?.profs ?? [];
+    const profs = allProfs.filter((p) => !roleUi.off.has(p));
+    const core = f ? f.core.filter((t) => !roleUi.off.has(t)) : [];
+
+    // Matched twice: against the whole family, so a switched-off phrase still
+    // shows what it would add, and against the phrases left on, which decide.
+    const byTier = new Map<Tier, { hits: RoleHit[]; pool: PostRow[] }>(tiers.map((t) => [t, { hits: [], pool: [] }]));
+    const termCount = new Map<string, number>();
+    const countCache = new Map<string, MatchResult | null>();
+    const keepCache = new Map<string, MatchResult | null>();
+    const tierOf = new Map(ds.meta.orgs.map((o) => [o.id, o.tier]));
+    for (const r of rows) {
+      if (NON_SCS_GRADES.includes(r.grade)) continue;
+      if (grade && !r.grade.startsWith(grade)) continue;
+      const bucket = byTier.get(tierOf.get(r.org) as Tier);
+      if (!bucket) continue;
+      bucket.pool.push(r);
+      const parentTitle = parentOf!(r);
+      const k = `${r.title}\u0000${r.unit ?? ''}\u0000${r.profession}\u0000${parentTitle ?? ''}`;
+      const p = { title: r.title, unit: r.unit, profession: r.profession, parentTitle };
+      let c = countCache.get(k);
+      if (c === undefined) { c = matchPost(p, allTerms, allProfs, f?.core ?? []); countCache.set(k, c); }
+      if (!c) continue;
+      termCount.set(c.term, (termCount.get(c.term) ?? 0) + 1);
+      let m = keepCache.get(k);
+      if (m === undefined) { m = matchPost(p, terms, profs, core); keepCache.set(k, m); }
+      if (m) bucket.hits.push({ row: r, term: m.term, basis: m.basis });
+    }
+    drawTerms([...allTerms, ...allProfs], termCount);
+    if (token !== renderToken) return;
+    clear(body);
+    if (f) {
+      const gi = grade ? ds.meta.grades.findIndex((g) => g.startsWith(grade)) : -1;
+      body.append(h('div', { class: 'beat-controls' }, [
+        h('button', {
+          class: 'chip', type: 'button',
+          onClick: () => { hiddenSeries.clear(); update({ fam: f.id, grades: gi >= 0 ? [gi] : [], dimension: 'none', measure: 'medianPay', tab: 'explore' }); window.scrollTo({ top: 0 }); },
+        }, ['Chart this family in Explore →']),
+        h('button', {
+          class: 'chip', type: 'button',
+          onClick: () => { update({ fam: f.id, grades: gi >= 0 ? [gi] : [], tab: 'posts' }); window.scrollTo({ top: 0 }); },
+        }, ['Show these posts in the ledger →']),
+        h('span', { class: 'rank-note' }, ['Explore and the ledger use the family\'s default phrases, not the switches above.']),
+      ]));
+    }
+    for (const t of tiers) {
+      const sect = h('div', {});
+      if (tiers.length > 1) {
+        sect.append(h('h3', { class: 'fs-subhead', style: { marginTop: '26px' } }, [t === 'A' ? 'Core departments (Senior Civil Service)' : 'Wider public sector (SCS-equivalent grades)']));
+      }
+      body.append(sect);
+      const b = byTier.get(t)!;
+      renderRoleResults(sect, b.hits, b.pool, grade);
     }
   };
 
@@ -2572,13 +2786,15 @@ function roleFinder(): HTMLElement {
     if (!q) return;
     const pq = parseQuery(q);
     if (pq.grade) gradeSel.value = pq.grade;
-    family = pq.families[0] ?? null;
+    families = pq.families;
+    roleUi.familyId = pq.families[0]?.id ?? null;
     // Words that no family phrase covers stay as a phrase of their own, so a
     // role the taxonomy does not know still finds its exact name.
-    ownWords = family ? '' : pq.functionTokens.join(' ');
-    off.clear(); seedOff();
-    drawFamilies(pq.families);
-    if (!family && !ownWords) {
+    roleUi.own = roleUi.familyId ? '' : pq.functionTokens.join(' ');
+    roleUi.off = new Set(pq.families[0]?.wider ?? []);
+    drawFamilies();
+    if (state.role !== q) { state = { ...state, role: q }; writeHash(state); }
+    if (!roleUi.familyId && !roleUi.own) {
       clear(body); clear(termRow);
       clear(status).append(h('span', {}, ['That reads as a grade only. Add what the role does — "data governance", "finance", "commercial".']));
       return;
@@ -2588,13 +2804,33 @@ function roleFinder(): HTMLElement {
 
   go.addEventListener('click', search);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
-  gradeSel.addEventListener('change', () => { if (family || ownWords) run(); });
-  tierSel.addEventListener('change', () => { if (family || ownWords) run(); });
+  gradeSel.addEventListener('change', () => { if (roleUi.familyId || roleUi.own) run(); });
+
+  // Reopen the last search: a shared link, or the page re-rendering after the
+  // population toggle. The family and phrase switches are kept as they were.
+  if (state.role) {
+    families = parseQuery(state.role).families;
+    if (!roleUi.familyId && !roleUi.own) { search(); } else { drawFamilies(); run(); }
+  }
   return wrap;
 }
 
-function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit[], pool: PostRow[], grade: string): void {
+/** Posts whose filing withholds pay may lend themselves their own last
+ *  published band, if it is recent: see roles.ts lastBand(). */
+const CARRY_YEARS = 3;
+
+function renderRoleResults(body: HTMLElement, hits: RoleHit[], pool: PostRow[], grade: string): void {
   const meta = ds.meta;
+  const status = h('div', { class: 'beat-status' });
+  body.append(status);
+  const hist = bandHistory(pool);
+  const carriedOf = (r: PostRow): CarriedBand | null =>
+    (r.status === 'eliminated' || (r.disclosed && r.floor != null && r.ceil != null)) ? null : lastBand(hist, r.org, r.pur, r.date, CARRY_YEARS);
+  /** rows with a withheld band replaced by the post's own last published band */
+  const withCarry = (rows: PostRow[]): PayRow[] => rows.map((r) => {
+    const b = carriedOf(r);
+    return b ? { org: r.org, dateIdx: r.dateIdx, status: r.status, disclosed: true, floor: b.floor, ceil: b.ceil } : r;
+  });
   const newest = meta.dates[meta.dates.length - 1];
   const cutoff = new Date(newest);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - ROLE_CURRENT_MONTHS);
@@ -2634,6 +2870,7 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
     if (list?.length) { current.push(...list); currentOrgs.push({ org: o.id, date: meta.dates[d] }); }
   }
   const now = payStats(current.map((x) => x.row));
+  const nowCarry = payStats(withCarry(current.map((x) => x.row)));
   const nowGrade = payStats(currentPool);
 
   // Over time: one filing per organisation per year, successors win.
@@ -2641,12 +2878,13 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
   const spans = meta.orgs.map((o) => ({ id: o.id, successors: o.successors }));
   const years: string[] = [];
   const yearStats: PayStats[] = [];
+  const carryStats: PayStats[] = [];
   const gradeStats: PayStats[] = [];
   pi.periods.forEach((p, pIdx) => {
     const filed: { org: string; d: number }[] = [];
     meta.orgs.forEach((o, oi) => { const d = pi.chosen[oi][pIdx]; if (d >= 0) filed.push({ org: o.id, d }); });
     const keep = new Set(dropSuperseded(filed.map((f) => f.org), spans));
-    const rowsAt: PayRow[] = [];
+    const rowsAt: PostRow[] = [];
     const poolAt: PayRow[] = [];
     for (const f of filed) {
       if (!keep.has(f.org)) continue;
@@ -2655,12 +2893,14 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
     }
     years.push(p.label);
     yearStats.push(payStats(rowsAt));
+    carryStats.push(payStats(withCarry(rowsAt)));
     gradeStats.push(payStats(poolAt));
   });
   const first = yearStats.findIndex((s) => s.posts > 0);
   const lbl = first < 0 ? [] : years.slice(first);
   const st = first < 0 ? [] : yearStats.slice(first);
   const gs = first < 0 ? [] : gradeStats.slice(first);
+  const cs = first < 0 ? [] : carryStats.slice(first);
   const gradeName = grade || 'SCS';
 
   const cpih = meta.cpih.index;
@@ -2675,14 +2915,14 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
   });
 
   const orgName = (id: string) => meta.orgs.find((o) => o.id === id)?.name ?? id;
-  const bases = { title: 0, unit: 0, profession: 0 };
+  const bases: Record<MatchBasis, number> = { title: 0, unit: 0, 'reports-to': 0, profession: 0 };
   for (const x of hits) bases[x.basis]++;
 
-  clear(status).append(h('span', {}, [
+  status.append(h('span', {}, [
     `${num(hits.length)} matching post-filings (${num(bases.title)} on the job title, ${num(bases.unit)} on the unit, `
-    + `${num(bases.profession)} on the profession) ${grade ? `at ${grade}` : 'across the SCS grades'}.`,
+    + `${num(bases['reports-to'])} on the post they report to, ${num(bases.profession)} on the profession) `
+    + `${grade ? `at ${grade}` : 'across the SCS grades'}.`,
   ]));
-  clear(body);
   if (!hits.length) {
     body.append(h('p', { class: 'rank-note' }, ['No post matched. Switch a phrase back on, choose another family, or widen the grade.']));
     return;
@@ -2703,6 +2943,10 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
       'mean floor to mean ceiling'),
     tile('Middle half', now.disclosed >= ROLE_N_FLOOR ? `${gbpRounded(now.p25)}–${gbpRounded(now.p75)}` : '—',
       now.disclosed >= ROLE_N_FLOOR ? `median ${gbpRounded(now.medianMid)}` : `fewer than ${ROLE_N_FLOOR} posts`),
+    tile('Including last published band', nowCarry.disclosed > now.disclosed ? gbpRounded(nowCarry.meanMid) : '—',
+      nowCarry.disclosed > now.disclosed
+        ? `${num(nowCarry.disclosed - now.disclosed)} withheld posts use their own band from the last ${CARRY_YEARS} years · ${num(nowCarry.disclosed)} posts in all`
+        : `no withheld post published a band in the last ${CARRY_YEARS} years`),
     tile(`Every ${gradeName} post now`, nowGrade.disclosed ? gbpRounded(nowGrade.meanMid) : '—',
       `same filings, every role · ${num(nowGrade.disclosed)} of ${num(nowGrade.posts)} published pay`),
     tile('Coverage now', `${num(now.posts)} posts`,
@@ -2733,10 +2977,11 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
     { key: 'mean', label: 'Mean of band midpoints', color: colorFor(0), values: mid },
     { key: 'median', label: 'Median band midpoint', color: colorFor(1), values: median },
     { key: 'real', label: `Mean in ${base} prices`, color: colorFor(2), values: real },
+    { key: 'carry', label: 'Mean incl. last published band', color: colorFor(3), values: cs.map((s) => (s.disclosed < ROLE_N_FLOOR ? null : s.meanMid)) },
     { key: 'grade', label: `Every ${gradeName} post, mean`, color: OTHER_COLOR, values: gs.map((s) => (thin(s) ? null : s.meanMid)) },
   ];
   const twin = h('table', { class: 'records-table' });
-  twin.append(h('thead', {}, [h('tr', {}, ['Year', 'Posts', 'Pay published', 'Organisations', 'Mean band', 'Mean midpoint', 'Median midpoint', `Mean, ${base} prices`, `Every ${gradeName} post`]
+  twin.append(h('thead', {}, [h('tr', {}, ['Year', 'Posts', 'Pay published', 'Organisations', 'Mean band', 'Mean midpoint', 'Median midpoint', `Mean, ${base} prices`, 'Incl. last band', `Every ${gradeName} post`]
     .map((t) => h('th', { scope: 'col' }, [t])))]));
   const tb = h('tbody', {});
   st.forEach((s, i) => tb.append(h('tr', {}, [
@@ -2748,6 +2993,7 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
     h('td', { class: 'money' }, [thin(s) ? '—' : gbpRounded(s.meanMid)]),
     h('td', { class: 'money' }, [thin(s) ? '—' : gbpRounded(s.medianMid)]),
     h('td', { class: 'money' }, [real[i] == null ? '—' : gbpRounded(real[i])]),
+    h('td', { class: 'money' }, [cs[i].disclosed < ROLE_N_FLOOR ? '—' : `${gbpRounded(cs[i].meanMid)} (n ${num(cs[i].disclosed)})`]),
     h('td', { class: 'money' }, [thin(gs[i]) ? '—' : `${gbpRounded(gs[i].meanMid)} (n ${num(gs[i].disclosed)})`]),
   ])));
   twin.append(tb);
@@ -2809,6 +3055,7 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
         h('td', { class: 'money' }, [
           r.status === 'eliminated' ? 'post eliminated'
             : r.disclosed && r.floor != null && r.ceil != null ? `${gbp(r.floor)}–${gbp(r.ceil)}` : 'withheld',
+          ...((b) => (b ? [h('div', { class: 'metric-delta' }, [`last published ${gbp(b.floor)}–${gbp(b.ceil)} (${b.date})`])] : []))(carriedOf(r)),
         ]),
       ]));
     }
@@ -2829,7 +3076,8 @@ function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit
       + `filing in the corpus (${newest}); departments publish on their own cadence. The average is over posts whose pay band `
       + 'was published, using each band\'s midpoint — the true salary sits somewhere in a £5,000 band, so derived figures '
       + 'are rounded to £1,000. Withheld pay is the department declining to say, not a zero, and it is not evenly spread: '
-      + 'Deputy Directors withhold far more often than Directors.',
+      + `Deputy Directors withhold far more often than Directors. "Including last published band" lends a withheld post its own `
+      + `most recent band from the last ${CARRY_YEARS} years, matched on its Post Unique Reference; pay awards since then are not added, so it reads low.`,
     ]),
   );
 }
@@ -3255,7 +3503,8 @@ function render(): void {
 
   const token = ++renderToken;
   main.append(h('div', { class: 'rank-note' }, ['Reading the cube…']));
-  ensureFor(ds, toFilter(), tabDimension(tab))
+  // Every tab draws a total as well as its own breakdown, so load both.
+  Promise.all([ensureFor(ds, toFilter(), 'none'), ensureFor(ds, toFilter(), tabDimension(tab))])
     .then(() => {
       if (token !== renderToken) return;
       clear(main);

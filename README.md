@@ -18,10 +18,10 @@ it claims to describe.
 | View | What it shows |
 |---|---|
 | **Overview** | headline figures (median band, cash and real change, disclosure, filers, posts above the PM) and six core charts, each opening in Explore |
-| **Explore** | one full-width chart with every control above it: measure, break-down, cash or real, basis, period grain, organisation/profession/grade filters, DDaT or policy; a table twin and a limits strip stating `n`, band width and disclosure |
+| **Explore** | one full-width chart with every control above it: job family, measure, break-down, cash or real, basis, period grain, organisation/profession/grade filters, DDaT or policy; a table twin and a limits strip stating `n`, band width and disclosure. With a job family selected the series are counted from the post records, because the cubes hold no job titles |
 | **Compare** | sortable league tables by organisation and profession, official SCS pay ranges, the SSRB market comparison, Civil Service Statistics tables, the SSRB restatement and agency decomposition |
-| **Similar roles** | finds posts doing the same job under different titles (a job-family matcher in `src/roles.ts`) and reads their pay now and year by year |
-| **Posts** | the post ledger, each department's senior reporting tree, and the Cabinet Office high-earner lists |
+| **Similar roles** | finds posts doing the same job under different titles (a job-family matcher in `src/roles.ts`: title, then unit, then the post reported to, then profession) and reads their pay now and year by year, with and without each withheld post's own last published band (up to 3 years old). Follows the topbar population switch, showing core departments and the wider sector side by side |
+| **Posts** | the post ledger (filterable by job family), each department's senior reporting tree, and the Cabinet Office high-earner lists |
 | **Data & method** | the corpus by family, what each row says about pay, the coverage matrix, CPIH, limits, refresh history and sources |
 
 The seven-beat field-study narrative was removed in December 2026; the page is now data first.
