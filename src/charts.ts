@@ -701,6 +701,20 @@ export function lineChart(container: HTMLElement, opts: LineChartOpts): ChartHan
       };
       if (thin) attrs['stroke-dasharray'] = '4 4';
       el('path', attrs, svg);
+      // A value with no drawn neighbour is a moveTo with nothing after it, so
+      // it painted nothing: a year that is there in the table went missing
+      // from the chart. Draw it as a dot.
+      for (let i = 0; i < n; i++) {
+        const v = s.values[i];
+        if (v == null || Number.isNaN(v)) continue;
+        const prev = i > 0 ? s.values[i - 1] : null, next = i < n - 1 ? s.values[i + 1] : null;
+        if ((prev == null || Number.isNaN(prev)) && (next == null || Number.isNaN(next))) {
+          el('circle', {
+            cx: x(i).toFixed(1), cy: y(v).toFixed(1), r: 3.2,
+            fill: thin ? OTHER_COLOR : s.color, opacity: dim(s.key) ? 0.28 : 1,
+          }, svg);
+        }
+      }
     }
 
     // direct labels at the last valid point, colour on the key and not on the

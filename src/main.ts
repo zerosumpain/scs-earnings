@@ -29,7 +29,7 @@ import {
   type Series, type ChartHandle, type LegendItem,
 } from './charts';
 import {
-  gbp, num, pct, share, shareRough, band, pctBand, dateLabel,
+  gbp, gbpRounded, num, pct, share, shareRough, band, pctBand, dateLabel,
   roundedBand, roundedFigure, countRange, measureFormat, measureLabel, measureUnit,
 } from './format';
 import { h, clear, append, esc, rich } from './dom';
@@ -40,7 +40,11 @@ import {
   type PostRow, type PostGroup, type PostSort, type OrgNode,
 } from './posts';
 import {
-  loadBenchmarks, contestedQuantities, honestyRules, excludedSources, staleSources,
+  parseQuery, matchPost, payStats, dropSuperseded,
+  type JobFamily, type MatchBasis, type MatchResult, type PayRow, type PayStats,
+} from './roles';
+import {
+  loadBenchmarks, contestedQuantities, honestyRules, excludedSources, staleSources, scsPayBands,
   type Benchmarks,
 } from './benchmarks';
 import {
@@ -2466,7 +2470,7 @@ function renderLedger(main: HTMLElement, beat: Beat): void {
   // The ledger beat is where a reader asks "which post, though?", so the
   // post-level record hangs off the bottom of it rather than off a tab of its
   // own. It is opt-in: the shards are not first paint.
-  if (beat.slug === 'who-wins') { root.append(orgStructureBlock()); root.append(postLedger()); }
+  if (beat.slug === 'who-wins') { root.append(orgStructureBlock()); root.append(roleFinder()); root.append(postLedger()); }
   const cited = citedHere(beat);
   if (cited) root.append(cited);
   root.append(closeBlock(beat));
@@ -3197,6 +3201,431 @@ function ledgerTable(groups: PostGroup[]): HTMLElement {
       + 'what this study calls Senior Civil Service.',
     ]),
   ]);
+}
+
+// ---------------------------------------------------------------------------
+// Similar roles — "what does a job like this pay, and how has that moved?"
+//
+// The matching rules live in roles.ts. This block reads a described role,
+// shows the job family it was mapped to as switchable phrases with their match
+// counts, then averages the published bands of every matching post: now (each
+// organisation's latest filing) and year by year (one filing per organisation
+// per year, the same most-complete-filing rule every other series uses).
+// ---------------------------------------------------------------------------
+
+const ROLE_CURRENT_MONTHS = 18;
+const ROLE_N_FLOOR = 5;
+const ROLE_PAGE = 40;
+
+interface RoleHit { row: PostRow; term: string; basis: MatchBasis }
+
+function roleFinder(): HTMLElement {
+  const wrap = h('div', { style: { marginTop: '34px' } });
+  wrap.append(h('h3', { class: 'fs-subhead' }, ['Similar roles']));
+  wrap.append(rich('p', { class: 'fs-body' },
+    'Describe a role — "data governance deputy director", "head of commercial", "director of finance" — '
+    + 'and this finds the posts that do that job under whatever name each department gave it, then reads their '
+    + 'published pay now and year by year. The grade words set the grade; the rest is mapped to a job family, '
+    + 'shown below as phrases you can switch off. A title is read first; a unit only when the title says nothing '
+    + 'about the function (a bare "Deputy Director"), and the published profession only when both are silent.'));
+
+  const controls = h('div', { class: 'beat-controls' });
+  const input = h('input', {
+    class: 'beat-field', type: 'search', placeholder: 'Describe a role, e.g. data governance deputy director',
+    'aria-label': 'Describe a role', style: { flex: '1 1 260px' },
+  }) as HTMLInputElement;
+  const go = h('button', { class: 'chip', type: 'button' }, ['Find similar roles']);
+  const gradeSel = h('select', { class: 'beat-field', 'aria-label': 'Grade' }) as HTMLSelectElement;
+  gradeSel.append(new Option('Any SCS grade', ''));
+  for (const g of ds.meta.grades) {
+    const m = /^(SCS\d)/.exec(g);
+    if (m) gradeSel.append(new Option(g, m[1]));
+  }
+  const tierSel = h('select', { class: 'beat-field', 'aria-label': 'Population' }) as HTMLSelectElement;
+  tierSel.append(new Option('Tier A — the SCS spine', 'A'), new Option('Tier B — wider public sector', 'B'));
+  controls.append(input, go, gradeSel, tierSel);
+
+  const familyRow = h('div', { class: 'beat-controls' });
+  const termRow = h('div', { class: 'beat-controls' });
+  const status = h('div', { class: 'beat-status' });
+  const body = h('div', {});
+  wrap.append(controls, familyRow, termRow, status, body);
+
+  let family: JobFamily | null = null;
+  let ownWords = '';
+  const off = new Set<string>();
+  let rows: PostRow[] | null = null;
+  let loadedTier = '';
+
+  const activeTerms = (): string[] => {
+    const all = [...(family ? [...family.core, ...family.related, ...(family.wider ?? [])] : []), ...(ownWords ? [ownWords] : [])];
+    return [...new Set(all)].filter((t) => !off.has(t));
+  };
+
+  const ensureRows = async (): Promise<PostRow[] | null> => {
+    const tier = tierSel.value;
+    if (rows && loadedTier === tier) return rows;
+    const ids = ds.meta.orgs.filter((o) => o.tier === tier).map((o) => o.id);
+    const out: PostRow[] = [];
+    const failed: string[] = [];
+    let done = 0;
+    const tick = () => clear(status).append(
+      h('span', { class: 'spin' }),
+      h('span', {}, [`Loading post records… ${done} of ${ids.length} organisations`]),
+    );
+    tick();
+    const queue = [...ids];
+    const worker = async () => {
+      for (;;) {
+        const id = queue.shift();
+        if (!id) return;
+        try { out.push(...await loadPosts(ds, id)); } catch { failed.push(id); }
+        done++; tick();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker));
+    if (failed.length) {
+      clear(status).append(h('span', {}, [`${failed.length} shard${failed.length === 1 ? '' : 's'} failed to load (${failed.join(', ')}); figures below exclude them.`]));
+    }
+    rows = out; loadedTier = tier;
+    return rows;
+  };
+
+  const drawFamilies = (families: JobFamily[]) => {
+    clear(familyRow);
+    if (!families.length && !ownWords) return;
+    familyRow.append(h('span', { class: 'metric-label', style: { alignSelf: 'center' } }, ['Job family']));
+    const opts: (JobFamily | null)[] = [...families.slice(0, 4), null];
+    for (const f of opts) {
+      const on = f === family;
+      const b = h('button', { class: `chip${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on) },
+        [f ? f.label : 'None — my words only']);
+      b.addEventListener('click', () => { family = f; off.clear(); seedOff(); drawFamilies(families); run(); });
+      familyRow.append(b);
+    }
+  };
+
+  const seedOff = () => { for (const t of family?.wider ?? []) off.add(t); };
+
+  const run = async () => {
+    const token = renderToken;
+    const all = await ensureRows();
+    if (token !== renderToken || !all) return;
+    const grade = gradeSel.value;
+    const terms = activeTerms();
+    const allProfs = family?.profs ?? [];
+    const profs = allProfs.filter((p) => !off.has(p));
+
+    // Every candidate post in the population at the chosen grade. Matched
+    // twice: against the whole family, so a switched-off phrase still shows
+    // what it would add, and against the phrases left on, which decide.
+    const hits: RoleHit[] = [];
+    const pool: PostRow[] = [];
+    const termCount = new Map<string, number>();
+    const allTerms = [...new Set([...(family ? [...family.core, ...family.related, ...(family.wider ?? [])] : []), ...(ownWords ? [ownWords] : [])])];
+    const countCache = new Map<string, MatchResult | null>();
+    const keepCache = new Map<string, MatchResult | null>();
+    for (const r of all) {
+      if (NON_SCS_GRADES.includes(r.grade)) continue;
+      if (grade && !r.grade.startsWith(grade)) continue;
+      pool.push(r);
+      const k = `${r.title}\u0000${r.unit ?? ''}\u0000${r.profession}`;
+      const p = { title: r.title, unit: r.unit, profession: r.profession };
+      let c = countCache.get(k);
+      if (c === undefined) { c = matchPost(p, allTerms, allProfs); countCache.set(k, c); }
+      if (!c) continue;
+      termCount.set(c.term, (termCount.get(c.term) ?? 0) + 1);
+      let m = keepCache.get(k);
+      if (m === undefined) { m = matchPost(p, terms, profs); keepCache.set(k, m); }
+      if (m) hits.push({ row: r, term: m.term, basis: m.basis });
+    }
+    drawTerms([...allTerms, ...allProfs], termCount);
+    if (token !== renderToken) return;
+    renderRoleResults(body, status, hits, pool, grade);
+  };
+
+  const drawTerms = (allTerms: string[], counts: Map<string, number>) => {
+    clear(termRow);
+    if (!allTerms.length) return;
+    termRow.append(h('span', { class: 'metric-label', style: { alignSelf: 'center' } }, ['Phrases matched (post-filings)']));
+    for (const t of allTerms) {
+      const on = !off.has(t);
+      const n = counts.get(t) ?? 0;
+      const b = h('button', {
+        class: `chip${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on),
+        title: family?.wider?.includes(t) ? 'A looser phrase: finds real examples and false friends. Off by default.'
+          : family?.profs.includes(t) ? 'Published profession — counts only where the title and unit are both silent.' : '',
+      }, [`${family?.profs.includes(t) ? 'profession: ' : ''}${t} · ${num(n)}`]);
+      b.addEventListener('click', () => { if (off.has(t)) off.delete(t); else off.add(t); run(); });
+      termRow.append(b);
+    }
+  };
+
+  const search = () => {
+    const q = input.value.trim();
+    if (!q) return;
+    const pq = parseQuery(q);
+    if (pq.grade) gradeSel.value = pq.grade;
+    family = pq.families[0] ?? null;
+    // Words that no family phrase covers stay as a phrase of their own, so a
+    // role the taxonomy does not know still finds its exact name.
+    ownWords = family ? '' : pq.functionTokens.join(' ');
+    off.clear(); seedOff();
+    drawFamilies(pq.families);
+    if (!family && !ownWords) {
+      clear(body); clear(termRow);
+      clear(status).append(h('span', {}, ['That reads as a grade only. Add what the role does — "data governance", "finance", "commercial".']));
+      return;
+    }
+    run();
+  };
+
+  go.addEventListener('click', search);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+  gradeSel.addEventListener('change', () => { if (family || ownWords) run(); });
+  tierSel.addEventListener('change', () => { if (family || ownWords) run(); });
+  return wrap;
+}
+
+function renderRoleResults(body: HTMLElement, status: HTMLElement, hits: RoleHit[], pool: PostRow[], grade: string): void {
+  const meta = ds.meta;
+  const newest = meta.dates[meta.dates.length - 1];
+  const cutoff = new Date(newest);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - ROLE_CURRENT_MONTHS);
+  const cutoffIso = cutoff.toISOString().slice(0, 10);
+
+  const byOrgDate = new Map<string, RoleHit[]>();
+  for (const x of hits) {
+    const k = `${x.row.org}|${x.row.dateIdx}`;
+    const list = byOrgDate.get(k);
+    if (list) list.push(x); else byOrgDate.set(k, [x]);
+  }
+
+  // The same grade, every role: senior pay is set by grade far more than by
+  // job, and it is published far more often, so it is the reference line.
+  const poolByOrgDate = new Map<string, PostRow[]>();
+  for (const r of pool) {
+    const k = `${r.org}|${r.dateIdx}`;
+    const list = poolByOrgDate.get(k);
+    if (list) list.push(r); else poolByOrgDate.set(k, [r]);
+  }
+
+  // Now: each organisation still in existence, at its latest filing, if that
+  // filing is recent enough to call current.
+  const latestOf = new Map<string, number>();
+  for (const s of meta.snapshots) {
+    const cur = latestOf.get(s.org);
+    if (cur == null || s.d > cur) latestOf.set(s.org, s.d);
+  }
+  const current: RoleHit[] = [];
+  const currentPool: PostRow[] = [];
+  const currentOrgs: { org: string; date: string }[] = [];
+  for (const o of meta.orgs) {
+    const d = latestOf.get(o.id);
+    if (d == null || o.validTo || meta.dates[d] < cutoffIso) continue;
+    currentPool.push(...(poolByOrgDate.get(`${o.id}|${d}`) ?? []));
+    const list = byOrgDate.get(`${o.id}|${d}`);
+    if (list?.length) { current.push(...list); currentOrgs.push({ org: o.id, date: meta.dates[d] }); }
+  }
+  const now = payStats(current.map((x) => x.row));
+  const nowGrade = payStats(currentPool);
+
+  // Over time: one filing per organisation per year, successors win.
+  const pi = periodIndex(ds, 'year');
+  const spans = meta.orgs.map((o) => ({ id: o.id, successors: o.successors }));
+  const years: string[] = [];
+  const yearStats: PayStats[] = [];
+  const gradeStats: PayStats[] = [];
+  pi.periods.forEach((p, pIdx) => {
+    const filed: { org: string; d: number }[] = [];
+    meta.orgs.forEach((o, oi) => { const d = pi.chosen[oi][pIdx]; if (d >= 0) filed.push({ org: o.id, d }); });
+    const keep = new Set(dropSuperseded(filed.map((f) => f.org), spans));
+    const rowsAt: PayRow[] = [];
+    const poolAt: PayRow[] = [];
+    for (const f of filed) {
+      if (!keep.has(f.org)) continue;
+      for (const x of byOrgDate.get(`${f.org}|${f.d}`) ?? []) rowsAt.push(x.row);
+      poolAt.push(...(poolByOrgDate.get(`${f.org}|${f.d}`) ?? []));
+    }
+    years.push(p.label);
+    yearStats.push(payStats(rowsAt));
+    gradeStats.push(payStats(poolAt));
+  });
+  const first = yearStats.findIndex((s) => s.posts > 0);
+  const lbl = first < 0 ? [] : years.slice(first);
+  const st = first < 0 ? [] : yearStats.slice(first);
+  const gs = first < 0 ? [] : gradeStats.slice(first);
+  const gradeName = grade || 'SCS';
+
+  const cpih = meta.cpih.index;
+  const cpihYears = Object.keys(cpih).map(Number).sort((a, b) => a - b);
+  const base = cpihYears[cpihYears.length - 1];
+  const thin = (s: PayStats) => s.disclosed < ROLE_N_FLOOR;
+  const mid = st.map((s) => (thin(s) ? null : s.meanMid));
+  const median = st.map((s) => (thin(s) ? null : s.medianMid));
+  const real = st.map((s, i) => {
+    const idx = cpih[lbl[i]];
+    return thin(s) || s.meanMid == null || idx == null ? null : s.meanMid * (cpih[String(base)] / idx);
+  });
+
+  const orgName = (id: string) => meta.orgs.find((o) => o.id === id)?.name ?? id;
+  const bases = { title: 0, unit: 0, profession: 0 };
+  for (const x of hits) bases[x.basis]++;
+
+  clear(status).append(h('span', {}, [
+    `${num(hits.length)} matching post-filings (${num(bases.title)} on the job title, ${num(bases.unit)} on the unit, `
+    + `${num(bases.profession)} on the profession) ${grade ? `at ${grade}` : 'across the SCS grades'}.`,
+  ]));
+  clear(body);
+  if (!hits.length) {
+    body.append(h('p', { class: 'rank-note' }, ['No post matched. Switch a phrase back on, choose another family, or widen the grade.']));
+    return;
+  }
+
+  // Readout
+  const dates = currentOrgs.map((c) => c.date).sort();
+  const tiles = h('div', { class: 'cellgrid panelgrid', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', marginTop: '18px' } });
+  const tile = (label: string, val: string, sub: string) => h('div', {}, [
+    h('div', { class: 'metric-label' }, [label]),
+    h('div', { class: 'metric-val' }, [val]),
+    h('div', { class: 'metric-delta' }, [sub]),
+  ]);
+  tiles.append(
+    tile('Current average pay', now.disclosed ? gbpRounded(now.meanMid) : '—',
+      now.disclosed ? `mean of band midpoints · ${num(now.disclosed)} posts with pay published` : 'no current post published its pay'),
+    tile('Average published band', now.disclosed ? `${gbpRounded(now.meanFloor)}–${gbpRounded(now.meanCeil)}` : '—',
+      'mean floor to mean ceiling'),
+    tile('Middle half', now.disclosed >= ROLE_N_FLOOR ? `${gbpRounded(now.p25)}–${gbpRounded(now.p75)}` : '—',
+      now.disclosed >= ROLE_N_FLOOR ? `median ${gbpRounded(now.medianMid)}` : `fewer than ${ROLE_N_FLOOR} posts`),
+    tile(`Every ${gradeName} post now`, nowGrade.disclosed ? gbpRounded(nowGrade.meanMid) : '—',
+      `same filings, every role · ${num(nowGrade.disclosed)} of ${num(nowGrade.posts)} published pay`),
+    tile('Coverage now', `${num(now.posts)} posts`,
+      `${num(now.orgs)} organisations · pay withheld on ${num(now.posts - now.disclosed)} · filed ${dates.length ? `${dates[0]} to ${dates[dates.length - 1]}` : '—'}`),
+  );
+  body.append(tiles);
+  if (now.disclosed < ROLE_N_FLOOR) {
+    body.append(h('p', { class: 'rank-note' }, [
+      `${now.disclosed ? `Only ${num(now.disclosed)} current post${now.disclosed === 1 ? '' : 's'} published pay` : 'No current post published pay'}, `
+      + `so the role figure is those posts, not a going rate. Senior pay is set by grade, within a published range, far more than by job title: `
+      + `the "Every ${gradeName} post" figure is the better guide to what this role pays now.`,
+    ]));
+  }
+  const bandHost = h('p', { class: 'rank-note' });
+  body.append(bandHost);
+  if (grade) {
+    loadBenchmarks().then((bm) => {
+      const latest = scsPayBands(bm).filter((p) => p.value).sort((a, b) => b.year - a.year)[0];
+      const b = latest?.value?.bands.find((x) => `SCS${x.band}` === grade);
+      if (!latest?.value || !b) return;
+      bandHost.textContent = `The official ${grade} pay range for ${latest.value.payYear} is ${gbp(b.min)}–${gbp(b.max)} `
+        + `(Cabinet Office SCS pay practitioner guide, effective ${latest.value.effectiveFrom}). Every post at the grade is paid inside it.`;
+    }).catch(() => { /* the range is context, not a figure the block depends on */ });
+  }
+
+  // Trend
+  const series: Series[] = [
+    { key: 'mean', label: 'Mean of band midpoints', color: colorFor(0), values: mid },
+    { key: 'median', label: 'Median band midpoint', color: colorFor(1), values: median },
+    { key: 'real', label: `Mean in ${base} prices`, color: colorFor(2), values: real },
+    { key: 'grade', label: `Every ${gradeName} post, mean`, color: OTHER_COLOR, values: gs.map((s) => (thin(s) ? null : s.meanMid)) },
+  ];
+  const twin = h('table', { class: 'records-table' });
+  twin.append(h('thead', {}, [h('tr', {}, ['Year', 'Posts', 'Pay published', 'Organisations', 'Mean band', 'Mean midpoint', 'Median midpoint', `Mean, ${base} prices`, `Every ${gradeName} post`]
+    .map((t) => h('th', { scope: 'col' }, [t])))]));
+  const tb = h('tbody', {});
+  st.forEach((s, i) => tb.append(h('tr', {}, [
+    h('td', {}, [lbl[i]]),
+    h('td', {}, [num(s.posts)]),
+    h('td', {}, [num(s.disclosed)]),
+    h('td', {}, [num(s.orgs)]),
+    h('td', { class: 'money' }, [s.disclosed ? `${gbpRounded(s.meanFloor)}–${gbpRounded(s.meanCeil)}` : '—']),
+    h('td', { class: 'money' }, [thin(s) ? '—' : gbpRounded(s.meanMid)]),
+    h('td', { class: 'money' }, [thin(s) ? '—' : gbpRounded(s.medianMid)]),
+    h('td', { class: 'money' }, [real[i] == null ? '—' : gbpRounded(real[i])]),
+    h('td', { class: 'money' }, [thin(gs[i]) ? '—' : `${gbpRounded(gs[i].meanMid)} (n ${num(gs[i].disclosed)})`]),
+  ])));
+  twin.append(tb);
+  const firstDrawn = mid.findIndex((v) => v != null);
+  let lastDrawn = -1;
+  for (let i = mid.length - 1; i >= 0; i--) if (mid[i] != null) { lastDrawn = i; break; }
+  const change = firstDrawn >= 0 && lastDrawn > firstDrawn ? pctChange(mid[firstDrawn], mid[lastDrawn]) : null;
+  const realChange = (() => {
+    let a = -1, b = -1;
+    for (let i = 0; i < real.length; i++) if (real[i] != null) { if (a < 0) a = i; b = i; }
+    return a >= 0 && b > a ? { from: lbl[a], to: lbl[b], v: pctChange(real[a], real[b]) } : null;
+  })();
+  body.append(card({
+    title: 'Average pay for these roles, year by year',
+    sub: change != null
+      ? `${lbl[firstDrawn]} to ${lbl[lastDrawn]}: ${pct(change)} cash${realChange ? `; ${pct(realChange.v)} in ${base} prices, ${realChange.from} to ${realChange.to}` : ''}`
+      : 'Too few years with published pay to draw a change.',
+    build: (host) => lineChart(host, {
+      labels: lbl, series, yFormat: (n) => gbp(n, { compact: true }), height: 280,
+      title: 'Average pay for similar roles by year',
+      desc: 'Mean and median of published pay-band midpoints for the matched posts, one filing per organisation per year.',
+    }),
+    table: scrollTable(twin),
+    legendItems: series.map((s) => ({ key: s.key, label: s.label, color: s.color })),
+    foot: [
+      `A year needs ${ROLE_N_FLOOR} posts with published pay to be drawn. Each organisation counts once a year, at its most `
+      + 'complete filing; where a department and its successor both filed in a year only the successor counts. '
+      + 'The mix of departments changes from year to year, so a step can be a department starting or stopping '
+      + `publication rather than a pay change — the Organisations column shows when. There is no annual CPIH for years after ${base}, `
+      + 'so those years are cash only.',
+    ],
+  }));
+
+  // The posts behind "now"
+  const sorted = current.slice().sort((a, b) =>
+    (b.row.floor ?? -1) - (a.row.floor ?? -1) || orgName(a.row.org).localeCompare(orgName(b.row.org)));
+  let page = 0;
+  const listHost = h('div', {});
+  const drawList = () => {
+    const shown = sorted.slice(0, (page + 1) * ROLE_PAGE);
+    const table = h('table', { class: 'records-table' });
+    table.append(h('thead', {}, [h('tr', {}, [
+      h('th', { scope: 'col' }, ['Job title']),
+      h('th', { scope: 'col' }, ['Organisation']),
+      h('th', { scope: 'col' }, ['Grade']),
+      h('th', { scope: 'col' }, ['Matched on']),
+      h('th', { scope: 'col' }, ['Filed']),
+      h('th', { scope: 'col', style: { textAlign: 'right' } }, ['Published band']),
+    ])]));
+    const body2 = h('tbody', {});
+    for (const x of shown) {
+      const r = x.row;
+      body2.append(h('tr', {}, [
+        h('td', {}, [h('div', {}, [r.title || '—']), ...(r.unit ? [h('div', { class: 'metric-delta' }, [r.unit])] : [])]),
+        h('td', {}, [orgName(r.org)]),
+        h('td', {}, [r.grade]),
+        h('td', {}, [`${x.basis}: ${x.term}`]),
+        h('td', {}, [r.date]),
+        h('td', { class: 'money' }, [
+          r.status === 'eliminated' ? 'post eliminated'
+            : r.disclosed && r.floor != null && r.ceil != null ? `${gbp(r.floor)}–${gbp(r.ceil)}` : 'withheld',
+        ]),
+      ]));
+    }
+    table.append(body2);
+    clear(listHost).append(h('div', { class: 'table-scroll', style: { maxHeight: '520px' } }, [table]));
+    if (shown.length < sorted.length) {
+      const more = h('button', { class: 'chip', type: 'button', style: { marginTop: '10px' } }, [`Show more (${num(sorted.length - shown.length)} left)`]);
+      more.addEventListener('click', () => { page++; drawList(); });
+      listHost.append(more);
+    }
+  };
+  drawList();
+  body.append(
+    h('h4', { class: 'fs-margin-label', style: { marginTop: '22px' } }, ['The posts behind the current figure']),
+    listHost,
+    h('p', { class: 'rank-note' }, [
+      `"Current" is each organisation's latest filing, if it is no older than ${ROLE_CURRENT_MONTHS} months before the newest `
+      + `filing in the corpus (${newest}); departments publish on their own cadence. The average is over posts whose pay band `
+      + 'was published, using each band\'s midpoint — the true salary sits somewhere in a £5,000 band, so derived figures '
+      + 'are rounded to £1,000. Withheld pay is the department declining to say, not a zero, and it is not evenly spread: '
+      + 'Deputy Directors withhold far more often than Directors.',
+    ]),
+  );
 }
 
 /** Pay trajectory for one post: the published band over its filings. */

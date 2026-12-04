@@ -12,7 +12,7 @@
     "ingest": "node scripts/ingest.mjs",
     "ukgwa": "node scripts/ukgwa.mjs",
     "benchmarks": "node scripts/benchmarks.mjs",
-    "test": "node scripts/test-lib.mjs",
+    "test": "node scripts/test-lib.mjs && node --experimental-strip-types --no-warnings scripts/test-roles.mjs",
     "datadiff": "node scripts/datadiff.mjs",
     "check:budgets": "node scripts/check-budgets.mjs",
     "check:fonts": "node scripts/check-font-sizes.mjs",
