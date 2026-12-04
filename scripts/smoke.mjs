@@ -31,14 +31,12 @@ const VIEWPORTS = [[1280, 1400], [390, 844]];
 // than scraped so that a beat silently disappearing is a FAILURE, not a smaller
 // test that still passes.
 const BEATS = [
-  'Abstract',
-  '01 The problem',
-  '02 The estate & evidence',
-  '03 Ways to read it',
-  '04 The finding',
-  '05 What it does & who wins',
-  '06 Trust & safeguards',
-  '07 What happens next',
+  'Overview',
+  'Explore',
+  'Compare',
+  'Similar roles',
+  'Posts',
+  'Data & method',
 ];
 
 // ---- locate playwright + chromium, or skip -------------------------------
@@ -146,10 +144,10 @@ for (const [w, h] of VIEWPORTS) {
   page.on('pageerror', (e) => problems.push(`[${tag}] pageerror: ${String(e.message).slice(0, 200)}`));
 
   await page.goto(base, { waitUntil: 'networkidle', timeout: 30000 });
-  await page.waitForSelector('h1', { timeout: 15000 });
+  await page.waitForSelector('.tab', { timeout: 15000 });
 
   for (const label of BEATS) {
-    const tab = await page.$(`text="${label}"`);
+    const tab = await page.$(`.tab:has-text("${label}")`);
     if (!tab) { problems.push(`[${tag}] beat missing from the tab strip: ${label}`); continue; }
     await tab.click();
     await page.waitForTimeout(1200);

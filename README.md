@@ -1,6 +1,6 @@
 # Senior Civil Servant Earnings
 
-An interactive field study of **UK Senior Civil Service pay, 2010–2026** — who holds the
+An explorer for **UK Senior Civil Service pay, 2010–2026** — who holds the
 senior posts, at what grade, in which body, and how much of that pay is published at all.
 
 Built from the gov.uk **organogram of staff roles & salaries** transparency releases:
@@ -13,26 +13,18 @@ the pay column is left empty — and that the withholding is grade-dependent, so
 taken over the disclosed rows alone is a median of a more senior population than the one
 it claims to describe.
 
-## The seven beats
+## The views
 
-The page is a field study, not a dashboard: seven beats in fixed order, each asking one
-question and answering it with one claim carrying an explicit confidence of
-`fact | hypothesis | contested`, a "so what", an open question and a falsifier.
+| View | What it shows |
+|---|---|
+| **Overview** | headline figures (median band, cash and real change, disclosure, filers, posts above the PM) and six core charts, each opening in Explore |
+| **Explore** | one full-width chart with every control above it: measure, break-down, cash or real, basis, period grain, organisation/profession/grade filters, DDaT or policy; a table twin and a limits strip stating `n`, band width and disclosure |
+| **Compare** | sortable league tables by organisation and profession, official SCS pay ranges, the SSRB market comparison, Civil Service Statistics tables, the SSRB restatement and agency decomposition |
+| **Similar roles** | finds posts doing the same job under different titles (a job-family matcher in `src/roles.ts`) and reads their pay now and year by year |
+| **Posts** | the post ledger, each department's senior reporting tree, and the Cabinet Office high-earner lists |
+| **Data & method** | the corpus by family, what each row says about pay, the coverage matrix, CPIH, limits, refresh history and sources |
 
-| | Beat | What it does |
-|---|---|---|
-| — | **Abstract** | three findings, the status of the corpus, contents |
-| 01 | **The problem** | is senior pay actually rising, in cash and after inflation |
-| 02 | **The estate & evidence** | what has been published, by whom, and what is missing |
-| 03 | **Ways to read it** | banded pay, real terms, and the disclosure rate |
-| 04 | **The finding** | the one call the study makes, with the instrument beneath it |
-| 05 | **What it does & who wins** | profession, grade, agency, and the top of the pile |
-| 06 | **Trust & safeguards** | the classifier audit, control totals, benchmark caveats |
-| 07 | **What happens next** | the monthly refresh and what would change the answer |
-
-Beat 04 carries the flagship instrument: a lever HUD, a readout, and a permanently visible
-limits strip stating `n` under the current filter, the band uncertainty, the disclosure
-rate for the current selection, and the source.
+The seven-beat field-study narrative was removed in December 2026; the page is now data first.
 
 ## External comparison
 
@@ -69,7 +61,7 @@ npm run validate:palette               # chart colour gate
 
 npm run dev         # local dev server
 npm run build       # typecheck + production bundle
-npm run smoke       # headless smoke test: every beat at desktop and mobile
+npm run smoke       # headless smoke test: every view at desktop and mobile
 ```
 
 After a full-scope ingest, promote the diff baseline and commit it with the data:
@@ -92,7 +84,7 @@ a range. Around two thirds of published senior posts have their pay withheld, an
 withholding is grade-dependent, so every published row is kept and the disclosure rate
 travels with any pay figure. Snapshots are keyed on the publisher's own reference date,
 never bucketed into half-years. Tier A is the ministerial-department spine; Tier B is the
-wider senior public sector and is never summed into an "SCS" figure. See beats 02, 03 and 06 for the full caveats.
+wider senior public sector and is never summed into an "SCS" figure. See Data & method for the full caveats.
 
 ## Licence and status
 
@@ -111,7 +103,7 @@ resolves to a status, never to a person — and a blank name in the ledger means
 department declined to publish it, not that the post is empty.
 
 The Cabinet Office high-earner lists carry names too, as a searchable **named roll** in
-beat 05 — 2,236 of the rows across both publications name the post-holder. Those lists are
+the Posts view — 2,236 of the rows across both publications name the post-holder. Those lists are
 the one place in the study where pay is frequently an exact figure rather than a £5,000
 band, so the roll prints an exact figure as one number and a band as two.
 

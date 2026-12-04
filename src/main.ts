@@ -1,10 +1,10 @@
-// Field Study No 6 — Senior Civil Service pay.
+// Senior Civil Service pay — an explorer over every published senior
+// organogram since 2010.
 //
-// The page is a field study, not a dashboard: seven beats in the fixed order,
-// each with one question, one claim, a confidence, a "so what" and an open
-// question with a falsifier. The content lives in src/study.ts; this file is
-// the renderer — one function per template (T0 front matter, T1 argument,
-// T2 survey, T3 position, T4 ledger, T5 instrument).
+// Six views behind one tab strip: Overview (headline figures and the charts
+// that carry the corpus), Explore (one chart, every control), Compare (league
+// tables and external comparators), Similar roles, Posts (the post-level
+// record) and Data & method. Every view reads the same global filter state.
 //
 // Three rules that are enforced here rather than hoped for:
 //   1. Categorical hues are capped at MAX_CATEGORICAL and everything else is
@@ -30,13 +30,13 @@ import {
 } from './charts';
 import {
   gbp, gbpRounded, num, pct, share, shareRough, band, pctBand, dateLabel,
-  roundedBand, roundedFigure, countRange, measureFormat, measureLabel, measureUnit,
+  roundedBand, countRange, measureFormat, measureLabel, measureUnit,
 } from './format';
 import { h, clear, append, esc, rich } from './dom';
 import { type AppState, type Basis, defaultState, readHash, writeHash } from './state';
 import { stateToFilter, pmPayEntry, pmPayFor, PM_PAY_SOURCE, PM_PAY_VERIFIED_TO } from './query';
 import {
-  loadPosts, groupPosts, searchPosts, orgStructure, structureSeriesDetailed, orgTree,
+  loadPosts, groupPosts, searchPosts, structureSeriesDetailed, orgTree,
   type PostRow, type PostGroup, type PostSort, type OrgNode,
 } from './posts';
 import {
@@ -44,11 +44,10 @@ import {
   type JobFamily, type MatchBasis, type MatchResult, type PayRow, type PayStats,
 } from './roles';
 import {
-  loadBenchmarks, contestedQuantities, honestyRules, excludedSources, staleSources, scsPayBands,
-  type Benchmarks,
+  loadBenchmarks, scsPayBands, ssrbMarketComparison,
 } from './benchmarks';
 import {
-  study, type Beat, type Claim, type Depth, type Figure as StudyFigure, type Source,
+  study, type Figure as StudyFigure,
 } from './study';
 
 // ---------------------------------------------------------------------------
@@ -71,14 +70,12 @@ import {
  *     denser than the left, which reads as volatility and is publication
  *     frequency. A year holds one filing per body at both ends of the series.
  *
- * study.ts states both as the instrument's baseline, so the two cannot drift.
  */
 const BASELINE = { dimension: 'none' as Dimension, grain: 'year' as Grain };
 
 let ds: DataSet;
 let state: AppState = { ...defaultState(), ...BASELINE };
 let facts: Record<string, string> = {};
-let depth: Depth = 'research';
 let renderToken = 0;
 
 /**
@@ -96,16 +93,10 @@ let rankBy: RankBy = 'size';
 
 /** Series hidden by a legend toggle on the instrument. */
 const hiddenSeries = new Set<string>();
-/** Lever HUD open/closed. Collapsed by default on a phone. */
-let leversOpen = true;
 /** Which scope list the Scope lever has expanded. */
 let scopePanel: 'orgs' | 'profs' | 'grades' | null = null;
-/** T4 lens — re-ranks, never filters. */
-let lens = study.beats.find((b) => b.ledger)?.ledger?.activeLens ?? '';
 /** Organisation whose shard beat 05 decomposes. */
 let agencyOrg: string | null = null;
-
-const isNarrow = () => (typeof window !== 'undefined' ? window.innerWidth <= 1000 : false);
 
 // ---------------------------------------------------------------------------
 // Facts — every {token} the study copy can interpolate.
@@ -254,17 +245,6 @@ function go(slug: string): void {
 }
 
 const toggleIn = (arr: number[], v: number): number[] => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
-
-const currentBeat = (): Beat => study.beats.find((b) => b.slug === state.tab) ?? study.beats[0];
-
-/** The dimension a beat needs loaded before it can call series(). */
-function beatDimension(beat: Beat): Dimension {
-  if (beat.slug === 'finding') return state.dimension;
-  if (beat.slug === 'who-wins') return 'ddatPolicy';
-  if (beat.slug === 'trust') return 'profession';
-  if (beat.slug === 'reading') return 'grade';
-  return 'none';
-}
 
 const OTHER_NOUN: Partial<Record<Dimension, string>> = {
   department: 'organisations', organisation: 'organisations', profession: 'professions',
@@ -528,20 +508,15 @@ function pointTable(result: SeriesResult, groups: SeriesGroup[], fmt: (n: number
 // Shared furniture
 // ---------------------------------------------------------------------------
 
-function confidenceChip(c: Claim['confidence']): HTMLElement {
-  return h('span', { class: `fs-chip fs-chip--${c}` }, [c]);
-}
-
 interface CardOpts {
   title: string;
   sub?: string;
-  variant?: 'card' | 'figure';
-  figNo?: string;
-  caption?: string;
   build: (host: HTMLElement) => ChartHandle | null;
   /** overrides handle.table — used wherever the twin must carry more than the
    *  drawn series (both band edges, or every group behind a capped chart) */
   table?: HTMLElement;
+  /** a short reading note, printed under the chart */
+  caption?: string;
   legendItems?: LegendItem[];
   onToggleSeries?: (key: string, off: boolean, hidden: string[]) => void;
   hidden?: Iterable<string>;
@@ -556,8 +531,7 @@ interface CardOpts {
  * not dismissable: fourteen of the fifteen charts used to have no twin at all.
  */
 function card(o: CardOpts): HTMLElement {
-  const figure = o.variant === 'figure';
-  const root = figure ? h('figure', { class: 'fs-figure', style: { margin: '26px 0 0' } }) : h('div', { class: 'card' });
+  const root = h('div', { class: 'card' });
 
   const host = h('div', { class: 'chart-host' });
   const tableSlot = h('div', { class: 'hidden' });
@@ -602,13 +576,7 @@ function card(o: CardOpts): HTMLElement {
   if (o.foot) {
     append(root, o.foot.map((f) => (typeof f === 'string' ? h('p', { class: 'rank-note' }, [f]) : f)));
   }
-
-  if (figure) {
-    root.append(h('figcaption', { class: 'fs-figcaption' }, [
-      h('span', { class: 'fs-figno' }, [`Fig. ${o.figNo ?? ''}`]),
-      rich('p', {}, o.caption ?? ''),
-    ]));
-  }
+  if (o.caption) root.append(rich('p', { class: 'rank-note' }, o.caption));
   return root;
 }
 
@@ -653,45 +621,42 @@ function rankedOrValue(o: {
 }
 
 // ---------------------------------------------------------------------------
-// Shell
+// Shell — topbar, tabs, footer
 // ---------------------------------------------------------------------------
+
+type TabId = 'overview' | 'explore' | 'compare' | 'roles' | 'posts' | 'data';
+
+const TABS: [TabId, string][] = [
+  ['overview', 'Overview'], ['explore', 'Explore'], ['compare', 'Compare'],
+  ['roles', 'Similar roles'], ['posts', 'Posts'], ['data', 'Data & method'],
+];
+
+const isTab = (t: string): t is TabId => TABS.some(([id]) => id === t);
 
 function topbar(): HTMLElement {
   return h('header', { class: 'topbar' }, [
     h('div', { class: 'wrap' }, [
       h('div', { class: 'topbar-inner' }, [
         h('a', { class: 'brand', href: 'https://strangeramblings.com/projects' }, ['scs pay']),
-        h('span', { class: 'title' }, [`Field study no ${study.number} · ${study.subject}`]),
+        h('h1', { class: 'title' }, ['Senior Civil Service pay']),
         h('div', { class: 'spacer' }),
-        depthControl('depth-top'),
-        h('button', { class: 'share-btn', type: 'button', onClick: copyLink }, ['Copy view link']),
+        h('span', { class: 'topbar-meta' }, [`${facts.orgs} organisations · ${facts.posts} posts · ${facts.yearFrom}–${facts.dateTo}`]),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Population' }, [
+          h('button', { class: state.tierB ? '' : 'on', type: 'button', 'aria-pressed': String(!state.tierB), onClick: () => update({ tierB: false }) }, ['SCS']),
+          h('button', {
+            class: state.tierB ? 'on' : '', type: 'button', 'aria-pressed': String(state.tierB),
+            title: 'Add the wider senior public sector (Tier B). Always shown separately, never summed into an SCS figure.',
+            onClick: () => update({ tierB: true }),
+          }, ['+ Wider sector']),
+        ]),
+        h('button', { class: 'share-btn', type: 'button', onClick: copyLink }, ['Copy link']),
       ]),
     ]),
   ]);
 }
 
-/**
- * B5 depth control: a lever on the prose, not on the model. Persisted.
- *
- * Rendered twice and switched by CSS rather than by a breakpoint listener:
- * in the masthead on a wide screen, and inside the beat below 620px, where a
- * third item in the sticky bar turns it into three lines of broken words.
- */
-function depthControl(cls: string): HTMLElement {
-  const opts: [Depth, string][] = [['plain', 'Plain'], ['research', 'Research'], ['technical', 'Technical']];
-  return h('div', { class: `seg ${cls}`, role: 'group', 'aria-label': 'Reading depth' },
-    opts.map(([d, label]) => h('button', {
-      class: depth === d ? 'on' : '', type: 'button', 'aria-pressed': String(depth === d),
-      onClick: () => {
-        depth = d;
-        try { localStorage.setItem('scs-depth', d); } catch { /* private mode */ }
-        render();
-      },
-    }, [label])));
-}
-
 async function copyLink(): Promise<void> {
-  try { await navigator.clipboard.writeText(location.href); toast('View link copied'); }
+  try { await navigator.clipboard.writeText(location.href); toast('Link copied'); }
   catch { toast('Copy failed — use the URL bar'); }
 }
 
@@ -701,40 +666,24 @@ function toast(msg: string): void {
   setTimeout(() => t.remove(), 1800);
 }
 
-/**
- * The filter summary, above the tabs, on every beat.
- *
- * The controls only render on the instrument but they scope five other beats,
- * and until now that was announced in body copy alone. Each chip removes its
- * own filter; "clear all" resets every one of them.
- */
+/** Every active filter as a removable chip, on every tab: the filters scope
+ *  the overview and compare charts too, not only Explore. */
 function filterChips(): HTMLElement | null {
   const chips: HTMLElement[] = [];
   const chip = (label: string, clear: () => void) => h('span', { class: 'filter-chip' }, [
     label,
     h('button', { class: 'x', type: 'button', 'aria-label': `Remove filter: ${label}`, onClick: clear }, ['×']),
   ]);
-
-  state.depts.forEach((i) => {
-    const o = ds.meta.orgs[i];
-    if (o) chips.push(chip(o.id, () => update({ depts: state.depts.filter((x) => x !== i) })));
-  });
-  state.profs.forEach((i) => {
-    const p = ds.meta.profs[i];
-    if (p) chips.push(chip(p, () => update({ profs: state.profs.filter((x) => x !== i) })));
-  });
-  state.grades.forEach((i) => {
-    const g = ds.meta.grades[i];
-    if (g) chips.push(chip(g, () => update({ grades: state.grades.filter((x) => x !== i) })));
-  });
-  if (state.ddat === 1) chips.push(chip('DDaT roles only', () => update({ ddat: 0 })));
-  if (state.policy === 1) chips.push(chip('Policy roles only', () => update({ policy: 0 })));
-  if (state.realTerms) chips.push(chip(`Real terms (${facts.yearTo} £)`, () => update({ realTerms: false })));
-  if (state.tierB) chips.push(chip('Tier B included', () => update({ tierB: false })));
+  state.depts.forEach((i) => { const o = ds.meta.orgs[i]; if (o) chips.push(chip(o.id, () => update({ depts: state.depts.filter((x) => x !== i) }))); });
+  state.profs.forEach((i) => { const p = ds.meta.profs[i]; if (p) chips.push(chip(p, () => update({ profs: state.profs.filter((x) => x !== i) }))); });
+  state.grades.forEach((i) => { const g = ds.meta.grades[i]; if (g) chips.push(chip(g, () => update({ grades: state.grades.filter((x) => x !== i) }))); });
+  if (state.ddat === 1) chips.push(chip('DDaT only', () => update({ ddat: 0 })));
+  if (state.policy === 1) chips.push(chip('Policy only', () => update({ policy: 0 })));
+  if (state.realTerms) chips.push(chip(`${facts.yearTo} prices`, () => update({ realTerms: false })));
+  if (state.tierB) chips.push(chip('Wider sector included', () => update({ tierB: false })));
   if (state.basis !== 'raw') chips.push(chip(basisLabel(state.basis), () => update({ basis: 'raw' })));
   if (state.disclosure !== 'all') chips.push(chip(`${state.disclosure} pay only`, () => update({ disclosure: 'all' })));
   if (state.grain !== BASELINE.grain) chips.push(chip(`${GRAIN_LABEL[state.grain]} periods`, () => update({ grain: BASELINE.grain })));
-
   if (!chips.length) return null;
   return h('div', { class: 'wrap' }, [
     append(h('div', { class: 'filter-chips', role: 'region', 'aria-label': 'Active filters' }), [
@@ -749,182 +698,60 @@ function filterChips(): HTMLElement | null {
 }
 
 function tabsNav(): HTMLElement {
-  const tabs = study.beats.map((b) => h('button', {
-    class: 'tab' + (state.tab === b.slug ? ' active' : ''),
-    type: 'button', role: 'tab', id: `tab-${b.slug}`,
-    'aria-selected': String(state.tab === b.slug),
-    'aria-controls': 'beat-panel',
-    tabindex: state.tab === b.slug ? '0' : '-1',
-    onClick: () => go(b.slug),
+  const cur = isTab(state.tab) ? state.tab : 'overview';
+  const tabs = TABS.map(([id, label], i) => h('button', {
+    class: 'tab' + (cur === id ? ' active' : ''),
+    type: 'button', role: 'tab', id: `tab-${id}`,
+    'aria-selected': String(cur === id), 'aria-controls': 'tab-panel',
+    tabindex: cur === id ? '0' : '-1',
+    onClick: () => go(id),
     onKeydown: (e: KeyboardEvent) => {
-      const i = study.beats.findIndex((x) => x.slug === state.tab);
-      if (e.key === 'ArrowRight') { e.preventDefault(); go(study.beats[(i + 1) % study.beats.length].slug); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); go(study.beats[(i - 1 + study.beats.length) % study.beats.length].slug); }
-      else if (e.key === 'Home') { e.preventDefault(); go(study.beats[0].slug); }
-      else if (e.key === 'End') { e.preventDefault(); go(study.beats[study.beats.length - 1].slug); }
+      const n = TABS.length;
+      const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n
+        : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+      if (to < 0) return;
+      e.preventDefault();
+      go(TABS[to][0]);
+      requestAnimationFrame(() => document.getElementById(`tab-${TABS[to][0]}`)?.focus());
     },
-  }, [b.no === '00' ? b.name : `${b.no} ${b.name}`]));
-
-  return h('nav', { class: 'tabs', role: 'tablist', 'aria-label': 'Beats' }, [h('div', { class: 'wrap' }, tabs)]);
+  }, [label]));
+  return h('nav', { class: 'tabs', role: 'tablist', 'aria-label': 'Views' }, [h('div', { class: 'wrap' }, tabs)]);
 }
 
 function footer(): HTMLElement {
-  const s = ds.meta.stats;
   return h('footer', { class: 'footer' }, [
     h('div', { class: 'wrap' }, [
-      h('h2', { class: 'fs-subhead', id: 'sources' }, ['Sources']),
-      h('ol', { class: 'fs-sources' }, study.sources.map((src) => h('li', {}, [
-        h('span', { class: 'n' }, [`[${src.n}]`]),
-        append(h('span', {}), [
-          h('b', {}, [src.org]), ' — ', fill(src.what), ' ',
-          h('a', { href: src.url, rel: 'noopener', target: '_blank' }, ['link']),
-          src.asOf ? h('span', { class: 'metric-label', style: { display: 'block', marginTop: '4px' } }, [`as of ${fill(src.asOf)} · ${src.kind}`]) : null,
-          src.caveat ? h('span', { style: { display: 'block', color: 'var(--text-muted)' } }, [src.caveat]) : null,
-        ]),
-      ]))),
-      h('p', { class: 'fs-disclaimer' }, [study.disclaimer]),
       h('p', { class: 'fs-disclaimer' }, [
-        `Source: ${ds.meta.source.name} via ${ds.meta.source.via}, under the ${ds.meta.source.licence}. ` +
-        `${facts.posts} published senior post rows across ${facts.orgs} organisations and ${facts.snapshots} filings, ` +
-        `${facts.dateFrom} to ${facts.dateTo}. Data generated ${facts.generated}. ` +
-        `Pay is a ${gbp(ds.binWidth)} band throughout: no figure here is a salary.`,
+        `Source: ${ds.meta.source.name} via ${ds.meta.source.via}, ${ds.meta.source.licence}. `
+        + `${facts.posts} published senior post rows, ${facts.orgs} organisations, ${facts.snapshots} filings, `
+        + `${facts.dateFrom} to ${facts.dateTo}. Built ${facts.generated}. Pay is published as a ${gbp(ds.binWidth)} band; no figure here is an exact salary.`,
       ]),
-      s.orgs === 0 ? h('p', { class: 'fs-disclaimer' }, ['This build is empty.']) : null,
-    ].filter(Boolean) as Node[]),
-  ]);
-}
-
-// ---------------------------------------------------------------------------
-// Beat furniture — shared by every template
-// ---------------------------------------------------------------------------
-
-function beatHeader(beat: Beat): HTMLElement {
-  const i = study.beats.findIndex((b) => b.slug === beat.slug);
-  return append(h('div', {}), [
-    depthControl('depth-inline'),
-    h('div', { class: 'fs-beat-rule' }, [
-      h('span', { class: 'fs-kicker' }, [beat.no === '00' ? `Field study no ${study.number} · Abstract` : `Beat ${beat.no}`]),
-      h('span', { class: 'fill' }),
-      h('span', { class: 'beat-progress' }, [
-        beat.no === '00'
-          ? `${study.beats.length - 1} beats · ${study.beats.reduce((a, b) => a + (b.minutes ?? 0), 0)} min`
-          : `${i} of ${study.beats.length - 1}${beat.minutes ? ` · ${beat.minutes} min` : ''}`,
-      ]),
+      h('p', { class: 'fs-disclaimer' }, [study.disclaimer]),
     ]),
-    h('h1', { class: 'fs-h1' + (beat.no === '00' ? ' fs-h1--display' : '') }, [beat.no === '00' ? study.title : beat.name]),
   ]);
 }
 
-function questionClaim(beat: Beat): HTMLElement | null {
-  if (!beat.question || !beat.claim) return null;
-  const dl = h('dl', { class: 'fs-qc' });
-  dl.append(
-    h('dt', {}, ['Question']),
-    h('dd', {}, [h('p', { class: 'fs-question' }, [fill(beat.question)])]),
-    h('dt', { class: 'claim' }, ['Claim']),
-    append(h('dd', {}), [
-      rich('p', { class: 'fs-claim' }, fill(beat.claim.text)),
-      h('div', { style: { marginTop: '10px' } }, [confidenceChip(beat.claim.confidence)]),
-    ]),
-  );
-  return dl;
+/** One explorer state behind a chart card: "open this in Explore". */
+function exploreButton(to: Partial<AppState>): HTMLElement {
+  return h('button', {
+    class: 'chip', type: 'button',
+    onClick: () => { hiddenSeries.clear(); update({ ...to, tab: 'explore' }); window.scrollTo({ top: 0 }); },
+  }, ['Explore →']);
 }
 
-function proseBlock(beat: Beat): HTMLElement {
-  const wrap = h('div', {});
-  for (const p of beat.prose ?? []) {
-    const text = depth === 'plain' ? (p.plain ?? p.research)
-      : depth === 'technical' ? (p.technical ?? p.research)
-        : p.research;
-    wrap.append(rich('p', { class: 'fs-body' + (p.dropCap && depth !== 'plain' ? ' fs-dropcap' : ''), style: { marginTop: '18px' } }, fill(text)));
-  }
-  return wrap;
-}
+/** A figure renderer written for the old study still takes a figure record;
+ *  only `unit` is read now. */
+const FIG = (data: string, unit = ''): StudyFigure => ({ no: '', caption: '', chart: 'A1', data, unit });
+const subFor = (unit: string) => `${unit ? `${unit} · ` : ''}gov.uk organograms to ${facts.dateTo}`;
 
-function marginColumn(beat: Beat): HTMLElement {
-  const col = h('div', { class: 'fs-numeral-col' });
-  col.append(h('div', { class: 'fs-numeral' }, [beat.no]));
-  if (beat.marginNotes?.length) {
-    const notes = h('div', { class: 'fs-margin' });
-    for (const n of beat.marginNotes) {
-      append(notes, [
-        n.label ? h('div', { class: 'fs-margin-label' }, [n.label]) : null,
-        rich('p', { class: 'fs-aside' }, fill(n.text)),
-      ]);
-    }
-    col.append(notes);
-  }
-  return col;
-}
-
-function citedHere(beat: Beat): HTMLElement | null {
-  const ns = new Set<number>();
-  const add = (c?: number[]) => c?.forEach((n) => ns.add(n));
-  add(beat.claim?.cites);
-  beat.figures?.forEach((f) => add(f.cites));
-  beat.ledger?.benefits.forEach((b) => add(b.cites));
-  beat.ledger?.risks.forEach((b) => add(b.cites));
-  if (!ns.size) return null;
-  const list = study.sources.filter((s) => ns.has(s.n));
-  return append(h('div', {}), [
-    h('h3', { class: 'fs-subhead' }, ['Sources cited on this beat']),
-    h('ol', { class: 'fs-sources' }, list.map((s: Source) => h('li', {}, [
-      h('span', { class: 'n' }, [`[${s.n}]`]),
-      append(h('span', {}), [h('b', {}, [s.org]), ' — ', fill(s.what), ' ', h('a', { href: s.url, rel: 'noopener', target: '_blank' }, ['link'])]),
-    ]))),
-  ]);
-}
-
-function closeBlock(beat: Beat): HTMLElement {
-  const wrap = h('div', {});
-  if (beat.soWhat || beat.openQuestion) {
-    wrap.append(h('div', { class: 'fs-close' }, [
-      append(h('div', {}), [
-        h('div', { class: 'fs-margin-label' }, ['So what']),
-        beat.soWhat ? rich('p', { class: 'fs-sowhat' }, fill(beat.soWhat)) : null,
-      ]),
-      beat.openQuestion ? h('div', { class: 'fs-open' }, [
-        h('div', { class: 'fs-margin-label' }, ['Open question']),
-        rich('p', { class: 'fs-body', style: { margin: '0' } }, fill(beat.openQuestion.text)),
-        rich('div', { class: 'fs-falsifier' }, `Falsifier — ${fill(beat.openQuestion.falsifier)}`),
-      ]) : h('div', {}),
-    ]));
-  }
-  const i = study.beats.findIndex((b) => b.slug === beat.slug);
-  const prev = study.beats[i - 1], next = study.beats[i + 1];
-  wrap.append(h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', marginTop: '26px', flexWrap: 'wrap' } }, [
-    prev ? h('button', { class: 'fs-prev', type: 'button', style: { background: 'none', border: '0', cursor: 'pointer' }, onClick: () => go(prev.slug) }, [`← ${prev.no === '00' ? prev.name : `${prev.no} ${prev.name}`}`]) : h('span', {}),
-    next ? h('button', { class: 'fs-next', type: 'button', style: { border: '0', cursor: 'pointer' }, onClick: () => go(next.slug) }, [`${next.no} ${next.name} →`]) : h('span', {}),
-  ]));
-  return wrap;
+function withExplore(el: HTMLElement, to: Partial<AppState>): HTMLElement {
+  el.querySelector('.card-tools')?.prepend(exploreButton(to));
+  return el;
 }
 
 // ---------------------------------------------------------------------------
-// Figures — one renderer per `figure.data` key in study.ts
+// Figures
 // ---------------------------------------------------------------------------
-
-function figureFor(fig: StudyFigure): HTMLElement {
-  const commonSub = `${measureUnitFor(fig)} · source: gov.uk organograms, as at ${facts.dateTo}`;
-  switch (fig.data) {
-    case 'medianBandTotal': return figMedianBand(fig, commonSub);
-    case 'headcountTotal': return figHeadcount(fig, commonSub);
-    case 'coverageMatrix': return figCoverage(fig);
-    case 'disclosureByGrade': return figDisclosureByGrade(fig, commonSub);
-    case 'abovePm': return figAbovePm(fig, commonSub);
-    case 'ddatVsPolicy': return figDdatVsPolicy(fig, commonSub);
-    case 'gradeMix': return figGradeMix(fig, commonSub);
-    case 'payLadder': return figPayLadder(fig, commonSub);
-    case 'agencyDecomposition': return figAgency(fig);
-    case 'highEarners': return figHighEarners(fig);
-    case 'unclassifiedShare': return figUnclassified(fig, commonSub);
-    case 'cpihTable': return figCpih(fig);
-    case 'comparators': return figComparators(fig);
-    case 'ssrbRestatement': return figSsrbRestatement(fig);
-    default: return h('div', { class: 'rank-note' }, [`No renderer for figure ${fig.no}.`]);
-  }
-}
-
-const measureUnitFor = (fig: StudyFigure): string => fig.unit ?? '';
 
 function figMedianBand(fig: StudyFigure, sub: string): HTMLElement {
   const filter = toFilter({ constantScope: false });
@@ -933,8 +760,7 @@ function figMedianBand(fig: StudyFigure, sub: string): HTMLElement {
   const fmt = measureFormat('medianPay');
   if (!g) return h('div', { class: 'rank-note' }, ['No published bands under the current filter.']);
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
-    title: 'The median band for all published senior pay',
+    title: 'Median pay band, all SCS',
     sub,
     build: (host) => fanChart(host, {
       labels: res.periods, lo: g.lo, mid: new Array(res.periods.length).fill(null), hi: g.hi,
@@ -955,7 +781,6 @@ function figHeadcount(fig: StudyFigure, sub: string): HTMLElement {
   if (!g) return h('div', { class: 'rank-note' }, ['Nothing filed under the current filter.']);
   const s: Series = { key: 'all', label: 'Published senior posts', color: colorFor(0), values: g.values };
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
     title: 'Published senior posts per period', sub,
     build: (host) => lineChart(host, {
       labels: res.periods, series: [s], yFormat: fmt, yZero: true, height: 260,
@@ -1009,7 +834,6 @@ function figCoverage(fig: StudyFigure): HTMLElement {
   if (emptySwatch) emptySwatch.style.border = '1px solid var(--line-hair)';
 
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
     title: 'Who filed, and when',
     sub: `${shown.length} Tier A organisations by filings; the table twin carries all ${facts.orgs}`,
     build: (host) => {
@@ -1061,7 +885,6 @@ function figDisclosureByGrade(fig: StudyFigure, sub: string): HTMLElement {
   const disp = buildDisplay(res, filter, 'grade', 'disclosureRate');
   const fmt = measureFormat('disclosureRate');
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
     title: 'Disclosure rate by grade', sub,
     build: (host) => lineChart(host, {
       labels: res.periods, series: disp.drawn, yFormat: fmt, yZero: true, height: 300,
@@ -1108,8 +931,7 @@ function figAbovePm(fig: StudyFigure, sub: string): HTMLElement {
 
   const pmColor = colorFor(0), kColor = colorFor(1);
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
-    title: 'Above the line — as a range, because the line cannot be resolved', sub,
+    title: 'Posts paid above the PM and £150,000', sub,
     build: (host) => {
       const grid = h('div', {
         class: 'cellgrid panelgrid',
@@ -1179,12 +1001,10 @@ function figDdatVsPolicy(fig: StudyFigure, sub: string): HTMLElement {
   const res = series(ds, filter, 'medianPay', 'ddatPolicy');
   const disp = buildDisplay(res, filter, 'ddatPolicy', 'medianPay');
   const fmt = measureFormat('medianPay');
-  const highlight = lens === 'Digital & data' ? 'ddat' : lens === 'Policy' ? 'policy' : null;
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
-    title: 'Digital and data against policy', sub,
+    title: 'DDaT vs policy roles', sub,
     build: (host) => lineChart(host, {
-      labels: res.periods, series: disp.drawn, yFormat: fmt, height: 300, highlightKey: highlight,
+      labels: res.periods, series: disp.drawn, yFormat: fmt, height: 300, 
       title: 'Lower bound of the median published pay band, digital and data against policy',
       desc: 'Each line is the lower bound of that group\'s median band. The upper bound is in the table twin; the band is never narrower than the £5,000 the publisher used.',
     }),
@@ -1208,7 +1028,6 @@ function figGradeMix(fig: StudyFigure, sub: string): HTMLElement {
   const stacked = [...disp.drawn].reverse();
   const fmt = measureFormat('headcount');
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
     title: 'Grade mix of published senior posts', sub,
     build: (host) => stackedArea(host, {
       labels: res.periods, series: stacked, percent: true, valueFormat: fmt, height: 300,
@@ -1241,14 +1060,6 @@ function fsTable(
   table.append(body);
   if (!opts.maxHeight) return scrollTable(table);
   return h('div', { class: 'table-scroll', style: { marginTop: '20px', maxHeight: opts.maxHeight, background: 'transparent' } }, [table]);
-}
-
-/** The bordered "what this cannot tell you" block. */
-function warnBlock(label: string, lines: (string | Node)[]): HTMLElement {
-  return h('div', { class: 'fs-warn', style: { marginTop: '24px' } }, [
-    h('div', { class: 'label' }, [label]),
-    ...lines.map((l) => (typeof l === 'string' ? rich('p', { class: 'fs-body', style: { marginTop: '8px' } }, l) : l)),
-  ]);
 }
 
 /**
@@ -1286,8 +1097,7 @@ function figPayLadder(fig: StudyFigure, sub: string): HTMLElement {
   const blank: (number | null)[] = new Array(res.periods.length).fill(null);
 
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
-    title: 'The rungs, each drawn as the range it actually is', sub,
+    title: 'Median pay band by grade', sub,
     build: (host) => {
       const grid = h('div', {
         class: 'cellgrid panelgrid',
@@ -1329,10 +1139,6 @@ function figPayLadder(fig: StudyFigure, sub: string): HTMLElement {
     ]), (n) => gbp(n)),
     legendItems: rungs.map((r) => ({ key: r.label, label: r.label, color: colorOf(r.label) })),
     foot: [
-      h('div', { class: 'rank-note' }, [
-        'One axis for all four panels, so the distance between the rungs is the distance on the page. '
-        + 'The single-hue ramp runs junior-light to senior-dark: the grades are ordered, and unordered colour would say otherwise.',
-      ]),
       disclosureLine(res, rungs.map((r) => r.g)),
     ],
   });
@@ -1356,7 +1162,6 @@ function figUnclassified(fig: StudyFigure, sub: string): HTMLElement {
   const fmt = (n: number | null) => share(n);
   const s: Series = { key: 'soft', label: 'Other or Not stated', color: colorFor(2), values: vals };
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
     title: 'Posts with no usable professional group', sub,
     build: (host) => lineChart(host, {
       labels: res.periods, series: [s], yFormat: fmt, yZero: true, height: 260,
@@ -1368,7 +1173,7 @@ function figUnclassified(fig: StudyFigure, sub: string): HTMLElement {
 }
 
 function figAgency(fig: StudyFigure): HTMLElement {
-  const wrap = h('div', { class: 'fs-figure', style: { margin: '26px 0 0' } });
+  const wrap = h('div', { class: 'card' });
   const tierA = ds.meta.orgs.filter((o) => o.tier === 'A');
   const ranked = [...ds.meta.coverage]
     .filter((c) => tierA.some((o) => o.id === c.org))
@@ -1408,10 +1213,6 @@ function figAgency(fig: StudyFigure): HTMLElement {
 
   const slot = h('div', {}, [h('div', { class: 'rank-note' }, ['Loading the post shard…'])]);
   wrap.append(slot);
-  wrap.append(h('figcaption', { class: 'fs-figcaption' }, [
-    h('span', { class: 'fs-figno' }, [`Fig. ${fig.no}`]),
-    rich('p', {}, fig.caption),
-  ]));
 
   if (chosen) {
     const token = renderToken;
@@ -1565,8 +1366,7 @@ function highEarnerBlock(fig: StudyFigure, he: HighEarners): HTMLElement {
   const wrap = h('div', {});
 
   wrap.append(card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
-    title: 'The high-earner lists are two publications, not one line',
+    title: 'High-earner lists (Cabinet Office)',
     sub: 'Civil Service entries certainly at or above each publication’s own threshold · source [7]',
     build: (host) => {
       const chart = h('div', {});
@@ -1645,9 +1445,8 @@ function highEarnerBlock(fig: StudyFigure, he: HighEarners): HTMLElement {
   }));
 
   if (gap) {
-    wrap.append(warnBlock('The hole is real and stays open', [
-      `${gap.reason} Missing reference dates: ${gap.missing.join(', ')}. Interpolated: ${gap.interpolated ? 'yes' : 'no'}.`,
-      ...(thresholdBreak ? [thresholdBreak.note] : []),
+    wrap.append(h('p', { class: 'rank-note' }, [
+      `No list published for ${gap.missing.join(', ')}; not interpolated.${thresholdBreak ? ` ${thresholdBreak.note}` : ''}`,
     ]));
   }
 
@@ -1672,7 +1471,7 @@ function highEarnerBlock(fig: StudyFigure, he: HighEarners): HTMLElement {
   }
   rows.sort((a, b) => a.year - b.year);
 
-  wrap.append(h('h3', { class: 'fs-subhead' }, ['Every edition, including the ones that do not exist']));
+  wrap.append(h('h3', { class: 'fs-subhead' }, ['Every edition']));
   wrap.append(fsTable(
     [{ label: 'Reference date' }, { label: 'Threshold' }, { label: 'Civil Service rows', num: true },
       { label: 'All rows', num: true }, { label: 'Above threshold (range)', num: true }, { label: 'Date confidence' }],
@@ -1733,11 +1532,10 @@ function highEarnerRoll(he: HighEarners): HTMLElement {
 
   const withheldNames = he.rows.n - all.length;
   wrap.append(h('h3', { class: 'fs-subhead' }, ['The named roll']));
-  wrap.append(rich('p', { class: 'fs-body' },
-    `${num(all.length)} of ${num(he.rows.n)} rows across both publications name the post-holder; `
-    + `${num(withheldNames)} do not, and a blank name here is the publisher declining to give one rather than an empty post. `
-    + 'These lists are the only place in this study where pay is frequently an <b>exact figure</b> rather than a '
-    + '£5,000 band — where it is, the row says so. Published by the Cabinet Office under the Open Government Licence.'));
+  wrap.append(h('p', { class: 'rank-note' }, [
+    `${num(all.length)} of ${num(he.rows.n)} rows name the post-holder${withheldNames ? `; ${num(withheldNames)} do not` : ''}. `
+    + 'Pay here is often an exact figure rather than a £5,000 band. Cabinet Office, Open Government Licence.',
+  ]));
 
   const controls = h('div', { class: 'beat-controls' });
   const search = h('input', {
@@ -1828,7 +1626,6 @@ function figCpih(fig: StudyFigure): HTMLElement {
   rows.sort((a, b) => Number(a.cells[0]) - Number(b.cells[0]));
 
   return card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
     title: 'The real-terms deflator, in full',
     sub: `ONS CPIH annual index (2015 = 100) · ${cpih.source}${cpih.live ? '' : ' · fallback table in use'} · source [3]`,
     build: (host) => {
@@ -1868,86 +1665,6 @@ function figCpih(fig: StudyFigure): HTMLElement {
 // things. Both readings are printed. Picking one would be the whole error this
 // beat is about.
 // ---------------------------------------------------------------------------
-
-function figComparators(fig: StudyFigure): HTMLElement {
-  const wrap = h('div', {});
-  const slot = h('div', {}, [h('div', { class: 'rank-note' }, ['Loading the external comparators…'])]);
-  wrap.append(slot);
-  const token = renderToken;
-  loadBenchmarks(ds.base)
-    .then((bm) => { if (token !== renderToken) return; clear(slot).append(comparatorBlock(fig, bm)); })
-    .catch((err) => {
-      if (token !== renderToken) return;
-      clear(slot).append(h('div', { class: 'rank-note' }, [`The comparator layer could not be loaded: ${String(err)}`]));
-    });
-  return wrap;
-}
-
-function comparatorBlock(fig: StudyFigure, bm: Benchmarks): HTMLElement {
-  const contested = contestedQuantities(bm);
-  const rules = honestyRules(bm);
-  const excluded = excludedSources(bm);
-  const stale = staleSources(bm);
-  const wrap = h('div', {});
-
-  wrap.append(card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
-    title: 'Where the outside comparison is contested',
-    sub: 'Two published readings of the same quantity, side by side · sources [4][5]',
-    build: (host) => {
-      host.append(fsTable(
-        [{ label: 'Quantity' }, { label: 'Reading A', num: true }, { label: 'Reading B', num: true },
-          { label: 'Spread', num: true }, { label: 'Why they disagree' }],
-        contested.map((c) => {
-          const a = c.readings[0], b = c.readings[1];
-          const cell = (r: typeof a) => (r
-            ? append(h('div', {}), [
-              h('div', {}, [roundedFigure(r.value)]),
-              h('div', { class: 'metric-delta' }, [r.basis]),
-            ])
-            : '—');
-          return {
-            cells: [
-              append(h('div', {}), [
-                h('div', {}, [c.quantity]),
-                h('div', { style: { marginTop: '6px' } }, [confidenceChip(c.confidence)]),
-              ]),
-              cell(a), cell(b), pct(c.spreadPct, 1, false), c.why,
-            ],
-          };
-        }),
-      ));
-      return null;
-    },
-    foot: [
-      h('div', { class: 'rank-note' }, [
-        'Both readings are printed because both are defensible and they are not measuring the same population. Figures are rounded '
-        + 'to £1,000: they are external medians, and the arithmetic behind them does not support the pound. '
-        + 'Neither can be compared with a figure from this corpus without holding the pension in view.',
-      ]),
-    ],
-  }));
-
-  wrap.append(h('h3', { class: 'fs-subhead' }, ['What a comparator is allowed to say']));
-  wrap.append(h('ul', { class: 'fs-body' }, rules.map((r) => h('li', {}, [r]))));
-
-  if (excluded.length) {
-    wrap.append(warnBlock('Sources refused, and why', [
-      // rich() escapes its argument itself and then re-admits only <b> and the
-      // citation marks, so esc() here would escape twice: Adzuna's quoted terms
-      // rendered as literal &quot; and the TaxPayers' Alliance as &#39;.
-      ...excluded.map((e) => rich('p', { class: 'fs-body', style: { marginTop: '8px' } }, `<b>${e.source}</b> — ${e.reason}`)),
-    ]));
-  }
-  wrap.append(h('div', { class: 'rank-note' }, [
-    stale.length
-      ? `${num(stale.length)} comparator source${stale.length === 1 ? ' has' : 's have'} not been re-checked inside 14 months and `
-        + `${stale.length === 1 ? 'is' : 'are'} flagged stale by the loader: ${stale.map((s) => s.sourceId).join(', ')}.`
-      : `Every comparator source has been re-checked inside 14 months. Comparators are built by scripts/benchmarks.mjs and carry `
-        + `their own source date, window and last-reviewed stamp; there is no page-level "as at" covering for them.`,
-  ]));
-  return wrap;
-}
 
 /** Says how many pay points the n-floor removed from a chart. Never silent. */
 function thinNote(disp: Display, res: SeriesResult): HTMLElement | null {
@@ -2068,174 +1785,12 @@ function limitsLine(res: SeriesResult, g: SeriesGroup): HTMLElement {
     ? ` · ${num(thinIdx.length)} of ${num(res.periods.length)} periods rest on fewer than ${floor} — up to ${res.periods[thinIdx[thinIdx.length - 1]]}`
     : '';
 
-  const open = openPeriodNote(res, g);
   return append(h('div', {}), [
     h('div', { class: 'rank-note' }, [
       `n = ${num(n)} at ${li >= 0 ? res.periods[li] : '—'}${thin ? ' — below the floor of 30, so this is a reading rather than a trend' : ''}` +
       `${li >= 0 ? ` · disclosure ${share(g.disclosureRate[li])}` : ''}${thinNote} · ${res.notes.realTerms ? `real terms, ${res.notes.baseYear} £` : 'cash terms'}.`,
     ]),
-    open ? h('div', { class: 'rank-note' }, [open]) : null,
-    h('div', { class: 'rank-note' }, [cadenceNote(res.notes.grain)]),
   ]);
-}
-
-// ---------------------------------------------------------------------------
-// T0 — front matter
-// ---------------------------------------------------------------------------
-
-function renderFront(main: HTMLElement): HTMLElement {
-  const beat = study.beats[0];
-  const root = h('div', { class: 'beat fs-page' });
-
-  root.append(h('div', { class: 'fs-frontmatter' }, [
-    append(h('div', {}), [
-      beatHeader(beat),
-      rich('p', { class: 'fs-thesis' }, fill(study.thesis)),
-    ]),
-    h('aside', { class: 'fs-status' }, [
-      h('div', { class: 'fs-margin-label' }, ['Status']),
-      h('div', { class: 'metric-val' }, [fill(study.status.headline)]),
-      rich('p', { class: 'fs-body', style: { margin: '0', fontSize: 'var(--fs-label)' } }, fill(study.status.detail)),
-      h('div', {}, [confidenceChip(study.status.confidence)]),
-      h('div', { class: 'metric-label' }, [study.statusStamp]),
-    ]),
-  ]));
-
-  // Findings ledger — three findings, before beat 01. Never a teaser.
-  const ledger = h('div', { class: 'fs-ledger' });
-  ledger.append(h('div', { class: 'fs-margin-label', style: { padding: '12px 0 0' } }, ['Findings']));
-  study.findings.forEach((f, i) => {
-    ledger.append(h('div', { class: 'fs-ledger-row' }, [
-      h('span', { class: 'metric-label' }, [`Finding ${String(i + 1).padStart(2, '0')}`]),
-      rich('p', { class: 'fs-claim', style: { margin: '0' } }, fill(f.text)),
-      confidenceChip(f.confidence),
-    ]));
-  });
-  root.append(ledger);
-
-  root.append(h('div', { class: 'fs-split' }, [
-    append(h('div', {}), [
-      h('h2', { class: 'fs-subhead', style: { marginTop: '0' } }, ['What this answers']),
-      h('ol', { class: 'fs-numlist' }, study.asks.map((a) => h('li', {}, [h('span', {}, [fill(a)])]))),
-    ]),
-    append(h('div', {}), [
-      h('h2', { class: 'fs-subhead', style: { marginTop: '0' } }, ['Contents']),
-      append(h('nav', { 'aria-label': 'Beats' }), study.beats.slice(1).map((b) => h('button', {
-        class: 'fs-contents-row', type: 'button', onClick: () => go(b.slug),
-      }, [
-        h('span', { class: 'no' }, [b.no]),
-        h('span', { style: { flex: '1' } }, [b.name]),
-        h('span', { class: 'mins' }, [`${b.minutes ?? 3} min`]),
-      ]))),
-    ]),
-  ]));
-
-  root.append(h('h2', { class: 'fs-subhead' }, ['Instruments']));
-  root.append(append(h('div', { class: 'seg' }), study.instruments.map((ins) => h('button', {
-    class: '', type: 'button', onClick: () => go('finding'),
-  }, [`${ins.name} →`]))));
-  root.append(rich('p', { class: 'fs-body', style: { marginTop: '10px' } }, study.instruments[0]?.limits ?? ''));
-
-  root.append(h('div', { style: { marginTop: '30px' } }, [
-    h('button', { class: 'fs-next', type: 'button', style: { border: '0', cursor: 'pointer' }, onClick: () => go(study.beats[1].slug) }, ['Start at beat 01 →']),
-  ]));
-
-  root.append(h('h2', { class: 'fs-subhead' }, ['Terms']));
-  const gl = h('div', { class: 'cellgrid' });
-  for (const g of study.glossary) {
-    gl.append(append(h('div', {}), [
-      h('div', { class: 'metric-label' }, [g.term]),
-      h('p', { class: 'fs-body', style: { margin: '6px 0 0', fontSize: 'var(--fs-label)' } }, [g.plain]),
-    ]));
-  }
-  root.append(gl);
-  root.append(h('p', { class: 'fs-disclaimer', style: { textAlign: 'right' } }, [study.disclaimer]));
-  main.append(root);
-  return root;
-}
-
-// ---------------------------------------------------------------------------
-// T1 — argument
-// ---------------------------------------------------------------------------
-
-function renderArgument(main: HTMLElement, beat: Beat): void {
-  const root = h('div', { class: 'beat fs-page' });
-  const spread = h('div', { class: 'fs-spread' });
-  const body = h('div', {});
-
-  spread.append(marginColumn(beat), body);
-  body.append(beatHeader(beat));
-  const qc = questionClaim(beat);
-  if (qc) body.append(qc);
-  body.append(proseBlock(beat));
-
-  const figs = beat.figures ?? [];
-  if (figs[0]) body.append(figureFor(figs[0]));
-  if (beat.pullQuote) body.append(h('div', { class: 'fs-pull' }, [rich('p', {}, fill(beat.pullQuote))]));
-  if (figs[1]) body.append(figureFor(figs[1]));
-  if (beat.slug === 'next') body.append(changelogPanel());
-
-  const cited = citedHere(beat);
-  if (cited) body.append(cited);
-  body.append(closeBlock(beat));
-  root.append(spread);
-  main.append(root);
-}
-
-// ---------------------------------------------------------------------------
-// T2 — survey
-// ---------------------------------------------------------------------------
-
-function renderSurvey(main: HTMLElement, beat: Beat): void {
-  const root = h('div', { class: 'beat fs-page' });
-  root.append(beatHeader(beat));
-  const qc = questionClaim(beat);
-  if (qc) root.append(qc);
-  if (beat.standfirst) root.append(rich('p', { class: 'fs-standfirst' }, fill(beat.standfirst)));
-
-  const survey = beat.slug === 'estate' ? estateSurvey() : populationSurvey();
-
-  // Totals band — four cells, .fs-cells.
-  const cells = h('div', { class: 'fs-cells', style: { gridTemplateColumns: `repeat(${Math.min(survey.totals.length, 4)}, minmax(0,1fr))`, marginTop: '24px' } });
-  for (const t of survey.totals) {
-    cells.append(append(h('div', {}), [
-      h('div', { class: 'metric-label' }, [t.label]),
-      h('div', { class: 'metric-val' + (t.accent ? ' accent' : '') }, [t.value]),
-      t.note ? h('div', { class: 'metric-delta' }, [t.note]) : null,
-    ]));
-  }
-  root.append(cells);
-
-  // Primary table with a sigma row that reconciles.
-  // Only the columns that hold figures are right-aligned and tabular. A prose
-  // column dragged into the numeric class reads as a column of ragged captions.
-  const isNum = (i: number) => survey.numCols.includes(i);
-  const table = h('table', { class: 'fs-table', style: { marginTop: '26px' } });
-  table.innerHTML =
-    `<thead><tr>${survey.columns.map((c, i) => `<th scope="col"${isNum(i) ? ' class="num"' : ''}>${esc(c)}</th>`).join('')}</tr></thead>` +
-    `<tbody>${survey.rows.map((r) =>
-      `<tr${r.pick ? ' class="pick"' : ''}>${r.cells.map((c, i) => `<td${isNum(i) ? ' class="num"' : ''}>${esc(String(c))}</td>`).join('')}</tr>`).join('')}` +
-    `<tr class="sigma">${survey.sigma.map((c, i) => `<td${isNum(i) ? ' class="num"' : ''}>${esc(String(c))}</td>`).join('')}</tr></tbody>`;
-  root.append(scrollTable(table));
-  root.append(h('p', { class: 'rank-note' }, [survey.arithmetic]));
-
-  root.append(h('div', { class: 'fs-provenance' }, [
-    h('span', { class: 'label' }, ['Source']),
-    rich('p', {}, `${survey.provenance} As at ${survey.asOf}.`),
-  ]));
-
-  root.append(proseBlock(beat));
-  for (const f of beat.figures ?? []) root.append(figureFor(f));
-
-  root.append(append(h('div', { class: 'fs-warn', style: { marginTop: '26px' } }), [
-    h('div', { class: 'label' }, ['What this survey cannot tell you']),
-    h('ul', {}, survey.cannotTellYou.map((c) => rich('li', {}, fill(c)))),
-  ]));
-
-  const cited = citedHere(beat);
-  if (cited) root.append(cited);
-  root.append(closeBlock(beat));
-  main.append(root);
 }
 
 interface BuiltSurvey {
@@ -2332,161 +1887,6 @@ function populationSurvey(): BuiltSurvey {
   };
 }
 
-// ---------------------------------------------------------------------------
-// T3 — position, and the instrument that hangs off it
-// ---------------------------------------------------------------------------
-
-function renderPosition(main: HTMLElement, beat: Beat): void {
-  const root = h('div', { class: 'beat fs-page' });
-  const p = beat.position!;
-  root.append(beatHeader(beat));
-  // Every beat prints its question, T3 included: the position display is the
-  // answer, and an answer with the question missing is a slogan.
-  const qc = questionClaim(beat);
-  if (qc) root.append(qc);
-  root.append(h('p', { style: { margin: '14px 0 0' } }, [
-    h('a', { href: '#explore', class: 'fs-prev', onClick: () => { setTimeout(() => document.getElementById('explore')?.scrollIntoView({ block: 'start' }), 0); } }, ['Skip to the instrument ↓']),
-  ]));
-  // The position statement is a 20ch serif display line and the elaboration is
-  // held to a 66ch measure, so laid out in one column they left roughly a third
-  // of the page empty for 450px — a dead channel on the beat that carries the
-  // study's only argument. The whole block goes into .fs-spread, which is what
-  // that channel is for: the numeral and this beat's margin notes fill it, and
-  // the measure narrows to something readable at the same time.
-  const spread = h('div', { class: 'fs-spread' });
-  const body = h('div', {});
-  spread.append(marginColumn(beat), body);
-  body.append(h('h2', { class: 'fs-position', style: { marginTop: '0' } }, [fill(p.statement)]));
-  if (p.elaboration) body.append(rich('p', { class: 'fs-body', style: { marginTop: '18px' } }, fill(p.elaboration)));
-  body.append(proseBlock(beat));
-  body.append(append(h('div', { class: 'fs-confidence-note' }), [
-    confidenceChip(p.confidence ?? beat.claim?.confidence ?? 'hypothesis'), ' ',
-    'This is a call, not a measurement. The evidence below is strong on the gap and weak on what filling it would show — which is exactly why the instrument sits underneath it.',
-  ]));
-  root.append(spread);
-
-  const because = h('div', { class: 'fs-because' });
-  for (const b of p.because) {
-    because.append(append(h('div', {}), [
-      h('div', { class: 'metric-label accent' }, [b.headline]),
-      rich('p', { class: 'fs-body', style: { margin: '8px 0 0' } }, fill(b.detail)),
-    ]));
-  }
-  root.append(because);
-
-  root.append(h('h3', { class: 'fs-subhead' }, ['And not the others']));
-  for (const r of p.rejected) {
-    root.append(h('div', { class: 'fs-rejected' }, [
-      h('div', { class: 'fs-claim' }, [r.name]),
-      rich('p', { class: 'fs-body', style: { margin: '0' } }, fill(r.why)),
-    ]));
-  }
-
-  root.append(h('div', { class: 'fs-split', style: { marginTop: '26px' } }, [
-    append(h('div', { class: 'fs-panel' }), [
-      h('div', { class: 'fs-margin-label' }, ['What it depends on']),
-      h('ul', {}, p.conditions.map((c) => rich('li', {}, fill(c)))),
-    ]),
-    append(h('div', { class: 'fs-warn' }), [
-      h('div', { class: 'label' }, ['What would sink it']),
-      rich('p', { class: 'fs-body', style: { margin: '8px 0 0' } }, fill(p.sinkers)),
-    ]),
-  ]));
-
-  if (p.phases?.length) {
-    root.append(h('h3', { class: 'fs-subhead' }, ['Sequencing']));
-    const grid = h('div', { class: 'cellgrid', style: { gridTemplateColumns: `repeat(${Math.min(p.phases.length, 4)}, minmax(0,1fr))` } });
-    for (const ph of p.phases) {
-      grid.append(append(h('div', {}), [
-        h('div', { class: 'metric-label accent' }, [`Phase ${ph.label}`]),
-        h('div', { class: 'fs-claim', style: { marginTop: '6px' } }, [ph.name]),
-        h('p', { class: 'fs-body', style: { margin: '6px 0 0', fontSize: 'var(--fs-label)' } }, [ph.detail]),
-      ]));
-    }
-    root.append(grid);
-  }
-
-  root.append(h('h3', { class: 'fs-subhead', id: 'explore' }, ['The instrument — test the call against the data']));
-  root.append(instrument());
-
-  const cited = citedHere(beat);
-  if (cited) root.append(cited);
-  root.append(closeBlock(beat));
-  main.append(root);
-}
-
-// ---------------------------------------------------------------------------
-// T4 — ledger
-// ---------------------------------------------------------------------------
-
-function renderLedger(main: HTMLElement, beat: Beat): void {
-  const root = h('div', { class: 'beat fs-page' });
-  const l = beat.ledger!;
-  root.append(beatHeader(beat));
-  const qc = questionClaim(beat);
-  if (qc) root.append(qc);
-  root.append(proseBlock(beat));
-
-  // The lens RE-RANKS and never filters: nothing disappears when you change it.
-  root.append(append(h('div', { class: 'fs-lens', role: 'group', 'aria-label': 'Lens' }), [
-    h('span', { class: 'label' }, ['Lens — re-ranks, never filters:']),
-    ...l.lenses.map((name) => h('button', {
-      class: 'chip' + (lens === name ? ' on' : ''), type: 'button', 'aria-pressed': String(lens === name),
-      onClick: () => { lens = name; render(); },
-    }, [name])),
-  ]));
-
-  const rank = (items: Claim[]): Claim[] => {
-    const key = lens.toLowerCase().replace(/^by /, '').split(' ')[0];
-    return [...items].sort((a, b) => Number(b.text.toLowerCase().includes(key)) - Number(a.text.toLowerCase().includes(key)));
-  };
-  const column = (cls: string, title: string, items: Claim[]) => {
-    const col = h('div', { class: cls });
-    col.append(h('div', { class: 'metric-label' }, [title]));
-    rank(items).forEach((c, i) => col.append(h('div', { class: 'fs-ledger-item' }, [
-      h('span', { class: 'no' }, [String(i + 1).padStart(2, '0')]),
-      append(h('div', {}), [rich('p', { class: 'fs-body', style: { margin: '0' } }, fill(c.text)), h('div', { style: { marginTop: '8px' } }, [confidenceChip(c.confidence)])]),
-    ])));
-    return col;
-  };
-
-  root.append(h('div', { class: 'fs-ledger-cols' }, [
-    column('fs-col-benefit', `Gains (${l.benefits.length})`, l.benefits),
-    column('fs-col-risk', `Risks (${l.risks.length})`, l.risks),
-  ]));
-  root.append(rich('p', { class: 'fs-balance' }, fill(l.balance)));
-
-  if (l.byActor?.length) {
-    const table = h('table', { class: 'fs-table', style: { marginTop: '24px' } });
-    const ranked = [...l.byActor].sort((a, b) => Number(b.actor === lens) - Number(a.actor === lens));
-    table.innerHTML =
-      '<thead><tr><th scope="col">Actor</th><th scope="col" class="num">Gains</th><th scope="col" class="num">Loses</th><th scope="col">Net</th><th scope="col">In their own words</th></tr></thead>' +
-      `<tbody>${ranked.map((a) =>
-        `<tr${a.actor === lens ? ' class="pick"' : ''}><td>${esc(a.actor)}</td><td class="num">${a.gains}</td><td class="num">${a.loses}</td><td>${esc(a.net)}</td><td>${esc(a.quote ?? '')}</td></tr>`).join('')}</tbody>`;
-    root.append(scrollTable(table));
-  }
-
-  for (const f of beat.figures ?? []) root.append(figureFor(f));
-  // The ledger beat is where a reader asks "which post, though?", so the
-  // post-level record hangs off the bottom of it rather than off a tab of its
-  // own. It is opt-in: the shards are not first paint.
-  if (beat.slug === 'who-wins') { root.append(orgStructureBlock()); root.append(roleFinder()); root.append(postLedger()); }
-  const cited = citedHere(beat);
-  if (cited) root.append(cited);
-  root.append(closeBlock(beat));
-  main.append(root);
-}
-
-// ---------------------------------------------------------------------------
-// T5 — the instrument
-//
-// DOM order is deliberate: command bar, readout, stage, limits, levers. On a
-// wide screen everything but the stage is absolutely positioned so the order
-// does not matter; below 1000px they all become flow, and that order is
-// exactly the one a phone needs — state, then the numbers, then the chart,
-// then what it does not show, then ONE collapsed Filters disclosure.
-// ---------------------------------------------------------------------------
-
 const basisLabel = (b: Basis): string =>
   b === 'reweighted' ? 'Grade-reweighted' : b === 'constant-scope' ? 'Constant scope' : 'As published';
 
@@ -2495,8 +1895,16 @@ const dimensionLabel = (d: Dimension): string => (({
   grade: 'Grade', ddatPolicy: 'DDaT vs Policy', family: 'Family', tier: 'Tier',
 } as Record<string, string>)[d] ?? d);
 
-function instrument(): HTMLElement {
-  const ins = study.instruments[0];
+// ---------------------------------------------------------------------------
+// Explore — one chart, every control above it
+//
+// Toolbar, then the readout, then the chart at full width, then the limits.
+// The old instrument was a fixed-height surface with absolutely positioned
+// lever and readout panels that squeezed the chart to under half the width and
+// hid two of five levers below a scroll. Everything is in normal flow now.
+// ---------------------------------------------------------------------------
+
+function viewExplore(): HTMLElement {
   const filter = toFilter();
   const measure = state.measure;
   const banded = isBandedMeasure(measure);
@@ -2505,224 +1913,138 @@ function instrument(): HTMLElement {
   const disp = buildDisplay(res, filter, state.dimension, measure);
   const li = lastPopulatedIdx(res);
 
-  const root = h('section', { class: 'fs-instrument', 'aria-label': ins.name });
-
-  // ---- command bar
-  root.append(h('div', { class: 'fs-cmdbar' }, [
-    h('button', { class: 'fs-prev', type: 'button', style: { background: 'none', border: '0', cursor: 'pointer' }, onClick: () => window.scrollTo({ top: 0 }) }, ['← beat 04']),
-    h('span', { class: 'fs-kicker' }, [ins.name]),
-    h('span', { class: 'fs-live' }, [h('span', { class: 'dot' }), `${measureLabel(measure)} · by ${dimensionLabel(state.dimension).toLowerCase()} · ${state.realTerms ? `${facts.yearTo} £` : 'cash'} · ${basisLabel(state.basis).toLowerCase()}`]),
-    h('span', { class: 'spacer' }),
-    fullscreenButton(root),
-    h('button', { class: 'share-btn', type: 'button', onClick: copyLink }, ['Share this state']),
-  ]));
-
-  // ---- readout HUD — three figures, never four
+  const root = h('section', { class: 'ex', 'aria-label': 'Explore' });
+  root.append(toolbar());
   root.append(readoutHud(res, disp, banded, fmt));
 
-  // ---- stage
-  const stage = h('div', { class: 'fs-stage' });
   const host = h('div', { class: 'chart-host' });
-  stage.append(host);
-  // The stage is a fixed-height surface inside `overflow: hidden`, so every
-  // pixel of furniture under the chart has to come out of the chart's own
-  // height or it pushes the Table button off the bottom and clips itself. The
-  // opening height is a guess proportional to the window; it is CORRECTED by
-  // measurement once the layout has landed, below, because the furniture's
-  // real height depends on how many legend rows the labels wrap to and that
-  // cannot be known in advance.
-  let height = isNarrow() ? 300 : Math.max(260, Math.min(520, Math.round(window.innerHeight * 0.52)));
-  const nAtLatest = li >= 0 ? disp.all.reduce((a, g) => a + (g.n[li] ?? 0), 0) : 0;
+  const tableSlot = h('div', { class: 'hidden' }, [banded ? bandTable(res, disp.all, fmt) : pointTable(res, disp.all, fmt)]);
+  const toggle = h('button', {
+    class: 'chip', type: 'button', 'aria-pressed': 'false',
+    onClick: () => {
+      const showTable = tableSlot.classList.contains('hidden');
+      tableSlot.classList.toggle('hidden', !showTable);
+      host.classList.toggle('hidden', showTable);
+      toggle.textContent = showTable ? 'Chart' : 'Table';
+      toggle.setAttribute('aria-pressed', String(showTable));
+    },
+  }, ['Table']);
+  const title = `${measureLabel(measure)} by ${dimensionLabel(state.dimension).toLowerCase()}`;
+  const stage = h('div', { class: 'card ex-stage' }, [
+    h('div', { class: 'card-head' }, [
+      append(h('div', {}), [
+        h('h3', {}, [title]),
+        h('div', { class: 'card-sub' }, [
+          `${measureUnit(measure)} · ${state.realTerms ? `${facts.yearTo} prices` : 'cash'} · ${basisLabel(state.basis).toLowerCase()}`
+          + (banded && state.dimension !== 'none' ? ' · lines are the lower edge of each band; the table has both' : ''),
+        ]),
+      ]),
+      h('div', { class: 'card-tools' }, [toggle]),
+    ]),
+    host, tableSlot,
+  ]);
+  root.append(stage);
 
-  const drawStage = (chartHeight: number) => {
-    // An empty result is a finding, not a blank chart. Constant scope is the
-    // usual cause: over the full range NO organisation filed in every period,
-    // so the strict basis correctly returns nothing and says why.
-    if (li < 0) {
-      clear(host).append(append(h('div', { class: 'fs-warn' }), [
-        h('div', { class: 'label' }, ['Nothing to draw under these levers']),
-        h('p', { class: 'metric-label muted', style: { marginTop: '10px', textTransform: 'none', letterSpacing: '0' } }, [
-          res.notes.caveats[0]
-          ?? 'No organisation in scope filed anything in the selected periods.',
-        ]),
-        h('p', { class: 'metric-label muted', style: { marginTop: '10px', textTransform: 'none', letterSpacing: '0' } }, [
-          state.basis === 'constant-scope'
-            ? 'Constant scope is strict on purpose: it keeps only the bodies that filed in EVERY period, and no body has filed in every quarter since 2010. Coarsen the period to a year, narrow the scope to one or two bodies, or go back to “as published”.'
-            : 'Widen the scope, or clear a filter.',
-        ]),
-      ]));
-      return;
-    }
-    if (banded && state.dimension === 'none' && disp.all[0]) {
-      const g = disp.all[0];
-      fanChart(host, {
-        labels: res.periods, lo: g.lo, mid: new Array(res.periods.length).fill(null), hi: g.hi,
-        color: colorFor(0), yFormat: fmt, height: chartHeight,
-        title: `${measureLabel(measure)} over time, as bounds`,
-        desc: 'The channel is the whole of what the published bands support.',
-      });
-    } else {
-      lineChart(host, {
-        labels: res.periods,
-        series: disp.drawn,
-        yFormat: fmt,
-        yZero: !banded,
-        height: chartHeight,
-        hiddenKeys: hiddenSeries,
-        sampleSize: nAtLatest,
-        nFloor: res.notes.nFloor,
-        title: `${measureLabel(measure)} by ${dimensionLabel(state.dimension).toLowerCase()}`,
-        desc: banded
-          ? 'Each line is the lower bound of that group\'s band; the table twin carries both edges.'
-          : `${disp.drawn.map((s) => s.label).join(', ')}.`,
-      });
-    }
-  };
-  drawStage(height);
-  stage.append(h('div', { class: 'rank-note' }, [
-    (banded && state.dimension !== 'none'
-      ? 'Lines are the LOWER bound of each band. Switch to Table for both edges.'
-      : `${measureLabel(measure)} · ${measureUnit(measure)}`)
-    + (disp.thinPoints
-      ? ` ${num(disp.thinPoints)} point${disp.thinPoints === 1 ? '' : 's'} rest on fewer than ${res.notes.nFloor} published bands and are not drawn — they are in the table.`
-      : ''),
-  ]));
-  const twin = banded ? bandTable(res, disp.all, fmt) : pointTable(res, disp.all, fmt);
-  const tableSlot = h('div', { class: 'hidden' }, [twin]);
-  stage.append(tableSlot);
+  if (li < 0) {
+    host.append(append(h('div', { class: 'fs-warn' }), [
+      h('div', { class: 'label' }, ['Nothing to draw with these settings']),
+      h('p', { class: 'rank-note' }, [
+        res.notes.caveats[0] ?? 'No organisation in scope filed anything in the selected periods.',
+        state.basis === 'constant-scope'
+          ? ' Constant scope keeps only bodies that filed in every period: use yearly periods, fewer bodies, or "As published".'
+          : ' Widen the scope or clear a filter.',
+      ]),
+    ]));
+  } else if (banded && state.dimension === 'none' && disp.all[0]) {
+    const g = disp.all[0];
+    fanChart(host, {
+      labels: res.periods, lo: g.lo, mid: new Array(res.periods.length).fill(null), hi: g.hi,
+      color: colorFor(0), yFormat: fmt, height: 420,
+      title: `${measureLabel(measure)} over time, as bounds`,
+      desc: 'The channel runs from the lower to the upper edge of the published band.',
+    });
+  } else {
+    const nAtLatest = disp.all.reduce((a, g) => a + (g.n[li] ?? 0), 0);
+    lineChart(host, {
+      labels: res.periods, series: disp.drawn, yFormat: fmt, yZero: !banded, height: 420,
+      hiddenKeys: hiddenSeries, sampleSize: nAtLatest, nFloor: res.notes.nFloor, title,
+      desc: banded ? 'Each line is the lower edge of that group\'s band; the table carries both edges.' : `${disp.drawn.map((s) => s.label).join(', ')}.`,
+    });
+  }
   stage.append(legend(disp.drawn.map((s) => ({ key: s.key, label: s.label, color: s.color })), {
     hidden: hiddenSeries,
     onToggle: (key, off) => { if (off) hiddenSeries.add(key); else hiddenSeries.delete(key); render(); },
   }));
-  if (disp.omitted.length) {
-    stage.append(h('div', { class: 'rank-note' }, [`Not drawn, and in the table: ${disp.omitted.join(', ')}.`]));
-  }
   const rank = rankControl(disp);
   if (rank) stage.append(rank);
-  stage.append(h('button', {
-    class: 'chip', type: 'button', style: { marginTop: '8px', alignSelf: 'flex-start' },
-    onClick: (e: Event) => {
-      const showTable = tableSlot.classList.contains('hidden');
-      tableSlot.classList.toggle('hidden', !showTable);
-      host.classList.toggle('hidden', showTable);
-      (e.currentTarget as HTMLElement).textContent = showTable ? 'Chart' : 'Table';
-    },
-  }, ['Table']));
-  root.append(stage);
-
-  // ---- limits strip — always visible, never a tooltip
-  const lim = limitsStrip(res, disp, li, ins.limits);
-  root.append(lim.strip);
-
-  // ---- lever HUD — five levers, each showing its baseline
-  root.append(leverHud());
-
-  // ---- fit the chart to the stage it actually got
-  //
-  // One shot, after the first layout. The stage's furniture — the bound note,
-  // the legend (one row or two, depending on how the labels wrap), the rank
-  // control when the cap bites, the Table button — cannot be measured before it
-  // is laid out, and the instrument clips whatever does not fit. Guessing the
-  // chart height at a fraction of the window left the Table button cut off at
-  // every common laptop height. Measure the overflow and give it back to the
-  // chart instead. Guarded by the render token, floored so the chart can never
-  // be squeezed to nothing, and never re-entrant: one correction, not a loop.
-  if (typeof requestAnimationFrame === 'function' && !isNarrow()) {
-    const token = renderToken;
-    let passes = 0;
-    const fit = () => {
-      if (token !== renderToken || !stage.isConnected) return;
-      // `.fs-stage` centres its column, so an overflowing stage spills BOTH
-      // ways and scrollHeight only sees the half below the fold. The real
-      // excess is twice what it reports.
-      const over = stage.scrollHeight - stage.clientHeight;
-      if (over <= 2 || passes >= 6) return;
-      // A short window is a real constraint: the honest answer there is a smaller
-      // chart, never a Table button hidden below the fold.
-      const fitted = Math.max(160, height - over * 2 - 4);
-      if (fitted >= height) return;
-      passes += 1;
-      height = fitted;
-      drawStage(height);
-    };
-    // Measured, not scheduled. Taking the measurement once at the next frame
-    // read the FALLBACK font and a chart that charts.ts had not yet re-rendered
-    // at its observed width, so it saw no overflow and the Table button stayed
-    // cut off. The observer sees every one of those settling steps; `fit` only
-    // ever shrinks, and only while there is an overflow, so it converges and
-    // the pass cap stops it dead if it ever does not.
-    if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => {
-        if (token !== renderToken || !stage.isConnected) { ro.disconnect(); return; }
-        fit();
-      });
-      ro.observe(host);
-      ro.observe(stage);
-    } else {
-      requestAnimationFrame(fit);
-    }
+  if (disp.thinPoints) {
+    stage.append(h('div', { class: 'rank-note' }, [
+      `${num(disp.thinPoints)} point${disp.thinPoints === 1 ? '' : 's'} rest on fewer than ${res.notes.nFloor} published bands and are not drawn; they are in the table.`,
+    ]));
   }
+  if (disp.omitted.length) stage.append(h('div', { class: 'rank-note' }, [`Not drawn, in the table: ${disp.omitted.join(', ')}.`]));
 
-  return append(h('div', { class: 'fs-instrument-wrap' }), [root, lim.notes]);
+  const lim = limitsStrip(res, disp, li);
+  root.append(lim.strip, lim.notes);
+  return root;
 }
 
-// Expand the instrument to the whole viewport. The in-page instrument is
-// clamped to the viewport minus the two sticky bars so the transport never
-// hides behind the tab strip, which leaves the lever rail about 320px short of
-// its own content at the commonest desktop heights. Full screen gives the rail
-// the height it needs; the class does the rest in CSS.
-//
-// Uses the Fullscreen API where it exists and falls back to a fixed-position
-// class, because the API is refused outside a user gesture in some browsers and
-// the fallback is indistinguishable to the reader.
-function fullscreenButton(root: HTMLElement): HTMLElement {
-  const btn = h('button', {
-    class: 'share-btn fs-expand',
-    type: 'button',
-    'aria-pressed': 'false',
-    title: 'Expand the instrument to fill the screen (F, or Escape to leave)',
-  }, ['Full screen']) as HTMLButtonElement;
+const MEASURES: [Measure, string][] = [
+  ['medianPay', 'Median pay band'], ['p75', 'Upper quartile'], ['p25', 'Lower quartile'],
+  ['paybill', 'Pay bill'], ['headcount', 'Posts'], ['disclosureRate', 'Disclosure rate'],
+];
+const DIMENSIONS: [Dimension, string][] = [
+  ['none', 'Nothing (total)'], ['grade', 'Grade'], ['department', 'Organisation'], ['profession', 'Profession'],
+  ['ddatPolicy', 'DDaT vs policy'], ['family', 'Department family'],
+];
+const BASES: [Basis, string][] = [['raw', 'As published'], ['reweighted', 'Grade-reweighted'], ['constant-scope', 'Constant scope']];
 
-  const isOpen = () => document.fullscreenElement === root || root.classList.contains('is-fullscreen');
-
-  const paint = () => {
-    const open = isOpen();
-    btn.textContent = open ? 'Exit full screen' : 'Full screen';
-    btn.setAttribute('aria-pressed', open ? 'true' : 'false');
-    // The charts are sized by a ResizeObserver on the SVG, so entering and
-    // leaving full screen redraws them without any explicit call. Firing a
-    // resize keeps browsers that batch the transition in step.
-    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+function toolbar(): HTMLElement {
+  const bar = h('div', { class: 'ex-toolbar' });
+  const field = (label: string, control: HTMLElement) => h('div', { class: 'ex-field' }, [h('span', { class: 'metric-label' }, [label]), control]);
+  const select = <T extends string>(label: string, opts: [T, string][], cur: T, on: (v: T) => void) => {
+    const s = h('select', { class: 'beat-field', 'aria-label': label }) as HTMLSelectElement;
+    for (const [v, l] of opts) s.append(new Option(l, v, v === cur, v === cur));
+    s.addEventListener('change', () => on(s.value as T));
+    return field(label, s);
   };
+  const GRAINS: [Grain, string][] = [['year', GRAIN_LABEL.year], ['half', GRAIN_LABEL.half], ['quarter', GRAIN_LABEL.quarter], ['date', GRAIN_LABEL.date]];
+  bar.append(
+    select('Measure', MEASURES, state.measure, (m) => update({ measure: m })),
+    select('Break down by', DIMENSIONS, state.dimension, (d) => { hiddenSeries.clear(); update({ dimension: d }); }),
+    select('Money', [['cash', 'Cash'], ['real', `${facts.yearTo} prices (CPIH)`]] as ['cash' | 'real', string][], state.realTerms ? 'real' : 'cash', (v) => update({ realTerms: v === 'real' })),
+    select('Basis', BASES, state.basis, (b) => update({ basis: b })),
+    select('Periods', GRAINS, state.grain, (g) => update({ grain: g })),
+  );
 
-  const enter = async () => {
-    root.classList.add('is-fullscreen');
-    document.body.classList.add('has-fullscreen-instrument');
-    try { if (root.requestFullscreen) await root.requestFullscreen(); } catch { /* class fallback stands */ }
-    paint();
-  };
-  const leave = async () => {
-    root.classList.remove('is-fullscreen');
-    document.body.classList.remove('has-fullscreen-instrument');
-    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* already out */ }
-    paint();
-  };
+  const scopeBtns = h('div', { class: 'seg' }, ([
+    ['orgs', `Organisations${state.depts.length ? ` · ${state.depts.length}` : ''}`],
+    ['profs', `Professions${state.profs.length ? ` · ${state.profs.length}` : ''}`],
+    ['grades', `Grades${state.grades.length ? ` · ${state.grades.length}` : ''}`],
+  ] as [typeof scopePanel, string][]).map(([id, label]) => h('button', {
+    class: scopePanel === id ? 'on' : '', type: 'button', 'aria-expanded': String(scopePanel === id),
+    onClick: () => { scopePanel = scopePanel === id ? null : id; render(); },
+  }, [label])));
+  const roleBtns = h('div', { class: 'seg' }, [
+    h('button', { class: state.ddat === 1 ? 'on' : '', type: 'button', 'aria-pressed': String(state.ddat === 1), onClick: () => update({ ddat: state.ddat === 1 ? 0 : 1, policy: 0 }) }, ['DDaT only']),
+    h('button', { class: state.policy === 1 ? 'on' : '', type: 'button', 'aria-pressed': String(state.policy === 1), onClick: () => update({ policy: state.policy === 1 ? 0 : 1, ddat: 0 }) }, ['Policy only']),
+  ]);
+  bar.append(field('Filter', scopeBtns), field('Role type', roleBtns));
 
-  btn.addEventListener('click', () => { isOpen() ? leave() : enter(); });
-  // Escape leaves the CSS fallback too — the browser only handles it for the
-  // real Fullscreen API, and a reader who cannot get out is trapped.
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && root.classList.contains('is-fullscreen')) leave();
-    else if (e.key === 'f' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName || '')) {
-      if (root.isConnected) { isOpen() ? leave() : enter(); }
-    }
-  });
-  document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) root.classList.remove('is-fullscreen');
-    document.body.classList.toggle('has-fullscreen-instrument', root.classList.contains('is-fullscreen'));
-    paint();
-  });
-  return btn;
+  const wrap = h('div', {}, [bar]);
+  if (scopePanel === 'orgs') {
+    wrap.append(chipList(
+      ds.meta.orgs.filter((o) => state.tierB || o.tier === 'A').map((o) => ({ i: ds.orgIdx.get(o.id)!, label: o.id, title: o.name })),
+      state.depts, (i) => update({ depts: toggleIn(state.depts, i) }), () => update({ depts: [] }), true,
+    ));
+  } else if (scopePanel === 'profs') {
+    wrap.append(chipList(ds.meta.profs.map((p, i) => ({ i, label: p, title: p })),
+      state.profs, (i) => update({ profs: toggleIn(state.profs, i) }), () => update({ profs: [] })));
+  } else if (scopePanel === 'grades') {
+    wrap.append(chipList(ds.meta.grades.map((g, i) => ({ i, label: g, title: g })),
+      state.grades, (i) => update({ grades: toggleIn(state.grades, i) }), () => update({ grades: [] })));
+  }
+  return wrap;
 }
 
 function readoutHud(res: SeriesResult, disp: Display, banded: boolean, fmt: (n: number | null) => string): HTMLElement {
@@ -2782,7 +2104,7 @@ function readoutHud(res: SeriesResult, disp: Display, banded: boolean, fmt: (n: 
   return hud;
 }
 
-function limitsStrip(res: SeriesResult, disp: Display, li: number, limits: string): { strip: HTMLElement; notes: HTMLElement } {
+function limitsStrip(res: SeriesResult, disp: Display, li: number): { strip: HTMLElement; notes: HTMLElement } {
   const notes = res.notes;
   const n = li >= 0 ? disp.all.reduce((a, g) => a + (g.n[li] ?? 0), 0) : 0;
   const hc = li >= 0 ? disp.all.reduce((a, g) => a + (g.headcount[li] ?? 0), 0) : 0;
@@ -2840,124 +2162,14 @@ function limitsStrip(res: SeriesResult, disp: Display, li: number, limits: strin
   // avoid seeing the caveat. It goes in normal flow underneath instead, where
   // nothing can clip it.
   const notesBlock = h('div', { class: 'fs-instrument-notes' });
-  notesBlock.append(h('div', { class: 'fs-margin-label' }, ['What this instrument does not show']));
-  notesBlock.append(rich('p', { class: 'fs-body' }, limits));
-  if (extra.length) notesBlock.append(h('p', { class: 'fs-body' }, [extra.join(' ')]));
+  if (extra.length) {
+    notesBlock.append(h('details', {}, [
+      h('summary', { class: 'metric-label' }, [`Notes on this view (${extra.length})`]),
+      h('ul', { class: 'limits-list' }, extra.map((t) => h('li', {}, [t]))),
+    ]));
+  }
 
   return { strip, notes: notesBlock };
-}
-
-function leverHud(): HTMLElement {
-  const ins = study.instruments[0];
-  const hud = h('div', { class: 'fs-hud fs-hud--levers' });
-  const body = h('div', { class: 'fs-hud-body' });
-  hud.append(h('div', { class: 'fs-hud-head' }, [
-    h('span', {}, [`Levers · ${ins.levers?.length ?? 0}`]),
-    h('button', {
-      class: 'fs-hud-toggle', type: 'button', 'aria-expanded': String(leversOpen),
-      onClick: () => { leversOpen = !leversOpen; render(); },
-    }, [leversOpen ? 'hide' : 'filters']),
-  ]));
-  if (!leversOpen) return hud;
-  hud.append(body);
-
-  const lever = (id: string, label: string, current: string, control: HTMLElement) => {
-    const spec = ins.levers?.find((l) => l.id === id);
-    const moved = spec ? spec.baseline !== current : false;
-    return append(h('div', {}), [
-      h('div', { class: 'fs-lever-head' }, [
-        h('span', { class: 'metric-label' }, [label]),
-        moved ? h('span', { class: 'metric-label accent' }, ['moved']) : h('span', {}),
-      ]),
-      control,
-      h('div', { class: 'fs-baseline' + (moved ? ' moved' : '') }, [`baseline · ${spec?.baseline ?? current}`]),
-    ]);
-  };
-
-  const seg = <T extends string>(opts: [T, string][], active: T, on: (v: T) => void) =>
-    h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', {
-      class: active === v ? 'on' : '', type: 'button', 'aria-pressed': String(active === v), onClick: () => on(v),
-    }, [l])));
-
-  const MEASURES: [Measure, string][] = [
-    ['medianPay', 'Median'], ['p75', 'Upper quartile'], ['p25', 'Lower quartile'],
-    ['paybill', 'Pay bill'], ['headcount', 'Posts'], ['disclosureRate', 'Disclosure'],
-  ];
-  const DIMENSIONS: [Dimension, string][] = [
-    ['department', 'Organisation'], ['profession', 'Profession'], ['grade', 'Grade'],
-    ['ddatPolicy', 'DDaT vs Policy'], ['family', 'Family'], ['none', 'Total'],
-  ];
-  const BASES: [Basis, string][] = [['raw', 'As published'], ['reweighted', 'Grade-reweighted'], ['constant-scope', 'Constant scope']];
-
-  body.append(lever('measure', 'Measure', measureLabel(state.measure), seg(MEASURES, state.measure, (m) => update({ measure: m }))));
-  body.append(lever('dimension', 'Break down by', dimensionLabel(state.dimension), seg(DIMENSIONS, state.dimension, (d) => update({ dimension: d }))));
-  body.append(lever('basis', 'Basis', basisLabel(state.basis), seg(BASES, state.basis, (b) => update({ basis: b }))));
-  body.append(lever('realTerms', 'Money', state.realTerms ? `Real terms (${facts.yearTo} £)` : 'Nominal (cash)',
-    seg<'cash' | 'real'>([['cash', 'Cash'], ['real', `Today's £`]], state.realTerms ? 'real' : 'cash', (v) => update({ realTerms: v === 'real' }))));
-
-  // Lever 5 — scope. One lever, three lists and the period grain, so the cap of
-  // five levers holds. The grain is part of this lever's "moved" state because
-  // it is part of what the reader chose, and the baseline says so.
-  const scopeCount = state.depts.length + state.profs.length + state.grades.length;
-  const scopeCurrent = `${scopeCount ? `${scopeCount} selected` : 'All Tier A bodies'} · ${GRAIN_LABEL[state.grain]}`;
-  const scope = h('div', {});
-  scope.append(h('div', { class: 'seg' }, ([
-    ['orgs', `Bodies${state.depts.length ? ` · ${state.depts.length}` : ''}`],
-    ['profs', `Professions${state.profs.length ? ` · ${state.profs.length}` : ''}`],
-    ['grades', `Grades${state.grades.length ? ` · ${state.grades.length}` : ''}`],
-  ] as [typeof scopePanel, string][]).map(([id, label]) => h('button', {
-    class: scopePanel === id ? 'on' : '', type: 'button', 'aria-expanded': String(scopePanel === id),
-    onClick: () => { scopePanel = scopePanel === id ? null : id; render(); },
-  }, [label]))));
-
-  if (scopePanel === 'orgs') {
-    scope.append(chipList(
-      ds.meta.orgs.map((o, i) => ({ i, label: o.id, title: `${o.name} (Tier ${o.tier})` })),
-      state.depts, (i) => update({ depts: toggleIn(state.depts, i) }), () => update({ depts: [] }), true,
-    ));
-  } else if (scopePanel === 'profs') {
-    scope.append(chipList(
-      ds.meta.profs.map((p, i) => ({ i, label: p, title: p })),
-      state.profs, (i) => update({ profs: toggleIn(state.profs, i) }), () => update({ profs: [] }),
-    ));
-  } else if (scopePanel === 'grades') {
-    scope.append(chipList(
-      ds.meta.grades.map((g, i) => ({ i, label: g, title: g })),
-      state.grades, (i) => update({ grades: toggleIn(state.grades, i) }), () => update({ grades: [] }),
-    ));
-  }
-
-  scope.append(h('div', { class: 'seg', style: { marginTop: '8px' } }, [
-    h('button', { class: state.tierB ? 'on' : '', type: 'button', 'aria-pressed': String(state.tierB), onClick: () => update({ tierB: !state.tierB }) }, ['Tier B']),
-    h('button', { class: state.ddat === 1 ? 'on' : '', type: 'button', 'aria-pressed': String(state.ddat === 1), onClick: () => update({ ddat: state.ddat === 1 ? 0 : 1, policy: 0 }) }, ['DDaT']),
-    h('button', { class: state.policy === 1 ? 'on' : '', type: 'button', 'aria-pressed': String(state.policy === 1), onClick: () => update({ policy: state.policy === 1 ? 0 : 1, ddat: 0 }) }, ['Policy']),
-  ]));
-  const GRAINS: [Grain, string][] = [
-    ['date', GRAIN_LABEL.date], ['quarter', GRAIN_LABEL.quarter], ['half', GRAIN_LABEL.half], ['year', GRAIN_LABEL.year],
-  ];
-  scope.append(h('div', { class: 'seg', style: { marginTop: '6px' } },
-    GRAINS.map(([g, label]) => h('button', {
-      class: state.grain === g ? 'on' : '', type: 'button', 'aria-pressed': String(state.grain === g), onClick: () => update({ grain: g }),
-    }, [label]))));
-
-  body.append(lever('scope', 'Scope', scopeCurrent, scope));
-
-  // Say so when levers remain below the fold. A scrollbar alone is not an
-  // affordance: two of five levers used to sit under one, unnoticed.
-  const markOverflow = () => {
-    if (!body.isConnected) return;
-    hud.dataset.overflowing = body.scrollHeight > body.clientHeight + 2 ? '1' : '0';
-  };
-  requestAnimationFrame(markOverflow);
-  if (typeof ResizeObserver === 'function') {
-    const ro = new ResizeObserver(() => { if (body.isConnected) markOverflow(); else ro.disconnect(); });
-    ro.observe(body);
-  }
-  body.addEventListener('scroll', () => {
-    const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
-    hud.dataset.overflowing = atEnd ? '0' : '1';
-  });
-  return hud;
 }
 
 function chipList(
@@ -2989,14 +2201,11 @@ function chipList(
 const LEDGER_PAGE = 40;
 
 function postLedger(): HTMLElement {
-  const wrap = h('div', { style: { marginTop: '34px' } });
-  wrap.append(h('h3', { class: 'fs-subhead' }, ['The post ledger']));
-  wrap.append(rich('p', { class: 'fs-body' },
-    'One row per post, not one row per filing. Where no usable Post Unique Reference was published the identity falls '
-    + 'back to organisation, title and unit and the row says so, because merging two posts that merely share a job title '
-    + 'would invent a career. Ranking is on the published pay <b>floor</b> — "certainly at least this much" — so posts '
-    + 'sharing a band are genuinely tied rather than ordered by an invented midpoint.'));
-
+  const wrap = h('div', { class: 'card' });
+  wrap.append(h('div', { class: 'card-head' }, [append(h('div', {}), [
+    h('h3', {}, ['Post ledger']),
+    h('div', { class: 'card-sub' }, ['One row per post with its pay trajectory. Ranked on the published pay floor; posts in the same band are tied.']),
+  ])]));
   const selected = state.depts.length
     ? state.depts.map((i) => ds.meta.orgs[i]).filter(Boolean).map((o) => o.id)
     : ds.meta.orgs.filter((o) => o.tier === 'A').map((o) => o.id);
@@ -3015,9 +2224,8 @@ function postLedger(): HTMLElement {
   controls.append(loadBtn);
   status.append(h('span', {}, [
     state.depts.length
-      ? 'The ledger covers the organisations selected on the instrument.'
-      : 'Nothing is selected on the instrument, so the ledger covers every Tier A organisation. '
-        + 'Post records are fetched per organisation and are not part of first paint.',
+      ? 'Covers the organisations in the filter.'
+      : 'No organisation filter is set, so this covers every Tier A organisation.',
   ]));
 
   loadBtn.addEventListener('click', async () => {
@@ -3056,6 +2264,8 @@ function postLedger(): HTMLElement {
     clear(body).append(ledgerTable(groups));
   });
 
+  // The Posts tab exists to show this; loading is no longer a separate step.
+  loadBtn.click();
   return wrap;
 }
 
@@ -3220,15 +2430,11 @@ const ROLE_PAGE = 40;
 interface RoleHit { row: PostRow; term: string; basis: MatchBasis }
 
 function roleFinder(): HTMLElement {
-  const wrap = h('div', { style: { marginTop: '34px' } });
-  wrap.append(h('h3', { class: 'fs-subhead' }, ['Similar roles']));
-  wrap.append(rich('p', { class: 'fs-body' },
-    'Describe a role — "data governance deputy director", "head of commercial", "director of finance" — '
-    + 'and this finds the posts that do that job under whatever name each department gave it, then reads their '
-    + 'published pay now and year by year. The grade words set the grade; the rest is mapped to a job family, '
-    + 'shown below as phrases you can switch off. A title is read first; a unit only when the title says nothing '
-    + 'about the function (a bare "Deputy Director"), and the published profession only when both are silent.'));
-
+  const wrap = h('div', { class: 'card' });
+  wrap.append(h('div', { class: 'card-head' }, [append(h('div', {}), [
+    h('h3', {}, ['Similar roles']),
+    h('div', { class: 'card-sub' }, ['Describe a role, e.g. "data governance deputy director". Grade words set the grade; the rest maps to a job family of the names departments use for it.']),
+  ])]));
   const controls = h('div', { class: 'beat-controls' });
   const input = h('input', {
     class: 'beat-field', type: 'search', placeholder: 'Describe a role, e.g. data governance deputy director',
@@ -3693,8 +2899,8 @@ function sparkline(g: PostGroup, smin: number, smax: number): SVGSVGElement {
 // ---------------------------------------------------------------------------
 
 function changelogPanel(): HTMLElement {
-  const wrap = h('div', {});
-  wrap.append(h('h3', { class: 'fs-subhead' }, ['The record of change']));
+  const wrap = h('div', { class: 'card' });
+  wrap.append(h('div', { class: 'card-head' }, [append(h('div', {}), [h('h3', {}, ['Data refresh history'])])]));
   const slot = h('div', {}, [h('div', { class: 'rank-note' }, ['Loading the changelog…'])]);
   wrap.append(slot);
   const token = renderToken;
@@ -3724,54 +2930,347 @@ function changelogPanel(): HTMLElement {
 }
 
 // ---------------------------------------------------------------------------
+// Overview — the headline figures and the six charts that carry the corpus
+// ---------------------------------------------------------------------------
+
+function kpiStrip(): HTMLElement {
+  const f = toFilter({ constantScope: false });
+  const med = series(ds, f, 'medianPay', 'none');
+  const real = series(ds, { ...f, realTerms: true }, 'medianPay', 'none');
+  const g = med.groups[0], r = real.groups[0];
+  const cells = h('div', { class: 'cellgrid kpis' });
+  const tile = (label: string, value: string, note?: string, accent = false) => append(h('div', {}), [
+    h('div', { class: 'metric-label' }, [label]),
+    h('div', { class: 'metric-val' + (accent ? ' accent' : '') }, [value]),
+    note ? h('div', { class: 'metric-delta' }, [note]) : null,
+  ]);
+  if (!g) return cells;
+  const floor = med.notes.nFloor ?? N_FLOOR;
+  const ok = (grp: SeriesGroup, i: number) => grp.lo[i] != null && (grp.n[i] ?? 0) >= floor;
+  let li = -1, fi = -1;
+  for (let i = 0; i < med.periods.length; i++) if (ok(g, i)) { if (fi < 0) fi = i; li = i; }
+  // Real terms stops at the last year ONS has published an annual CPIH for.
+  const cpihYears = new Set(Object.keys(ds.meta.cpih.index));
+  let rli = -1, rfi = -1;
+  if (r) for (let i = 0; i < real.periods.length; i++) if (ok(r, i) && cpihYears.has(real.periods[i].slice(0, 4))) { if (rfi < 0) rfi = i; rli = i; }
+  const hcIdx = (() => { for (let i = g.headcount.length - 1; i >= 0; i--) if (g.headcount[i] > 0) return i; return -1; })();
+  const pm = countAbove(ds, f, (p, res) => pmPayFor(res.periodEnds[p]));
+  let pli = -1;
+  for (let i = pm.total.length - 1; i >= 0; i--) if (pm.total[i] > 0) { pli = i; break; }
+
+  cells.append(
+    tile(`Median pay band · ${li >= 0 ? med.periods[li] : '—'}`, li >= 0 ? band(g.lo[li], g.hi[li], gbp) : '—', `n = ${num(li >= 0 ? g.n[li] : null)} posts with pay published`),
+    tile(`Cash change since ${fi >= 0 ? med.periods[fi] : '—'}`, fi >= 0 && li > fi ? pctBand(pctChange(g.lo[fi], g.lo[li]), pctChange(g.hi[fi], g.hi[li])) : '—', 'lower to upper edge of the band'),
+    tile(`Real change ${rfi >= 0 ? `${real.periods[rfi]}–${real.periods[rli]}` : ''}`, r && rfi >= 0 && rli > rfi ? pctBand(pctChange(r.lo[rfi], r.lo[rli]), pctChange(r.hi[rfi], r.hi[rli])) : '—', `CPIH, ${facts.yearTo === real.periods[rli]?.slice(0, 4) ? '' : 'to the last published year'}`.replace(/, $/, '')),
+    tile('Pay published', share(hcIdx >= 0 ? g.disclosureRate[hcIdx] : null), `of ${num(hcIdx >= 0 ? g.headcount[hcIdx] : null)} posts filed in ${hcIdx >= 0 ? med.periods[hcIdx] : '—'}`, true),
+    tile('Organisations filing', num(hcIdx >= 0 ? g.orgsFiled[hcIdx] : null), `in ${hcIdx >= 0 ? med.periods[hcIdx] : '—'} · ${facts.orgs} in the corpus`),
+    tile('Paid more than the PM', pli >= 0 ? countRange(pm.certain[pli], pm.possible[pli]) : '—', `posts in ${pli >= 0 ? pm.periods[pli] : '—'}, certainly to possibly`),
+  );
+  return cells;
+}
+
+function viewOverview(): HTMLElement {
+  const root = h('div', { class: 'view' });
+  root.append(kpiStrip());
+  const grid = h('div', { class: 'ov-grid' });
+  grid.append(
+    withExplore(figMedianBand(FIG('medianBandTotal'), subFor('£ a year, base pay')), { measure: 'medianPay', dimension: 'none' }),
+    withExplore(figPayLadder(FIG('payLadder'), subFor('£ a year, base pay')), { measure: 'medianPay', dimension: 'grade' }),
+    withExplore(figDisclosureByGrade(FIG('disclosureByGrade'), subFor('share of posts')), { measure: 'disclosureRate', dimension: 'grade' }),
+    withExplore(figDdatVsPolicy(FIG('ddatVsPolicy'), subFor('£ a year, lower edge')), { measure: 'medianPay', dimension: 'ddatPolicy' }),
+    withExplore(figGradeMix(FIG('gradeMix'), subFor('share of posts')), { measure: 'headcount', dimension: 'grade' }),
+    withExplore(figHeadcount(FIG('headcountTotal'), subFor('posts')), { measure: 'headcount', dimension: 'none' }),
+  );
+  root.append(grid);
+  root.append(figAbovePm(FIG('abovePm'), subFor('posts')));
+  return root;
+}
+
+// ---------------------------------------------------------------------------
+// Compare — league tables by organisation and profession, then the external
+// comparators
+// ---------------------------------------------------------------------------
+
+type LeagueSort = 'posts' | 'pay' | 'disclosure' | 'change' | 'name';
+
+function leagueTable(dimension: 'department' | 'profession', title: string): HTMLElement {
+  const f = toFilter({ constantScope: false });
+  const res = series(ds, f, 'medianPay', dimension);
+  const floor = res.notes.nFloor ?? N_FLOOR;
+  const rows = res.groups.map((g) => {
+    let li = -1, pi = -1, fi = -1;
+    for (let i = g.headcount.length - 1; i >= 0; i--) if (g.headcount[i] > 0) { li = i; break; }
+    for (let i = 0; i < g.lo.length; i++) if (g.lo[i] != null && (g.n[i] ?? 0) >= floor) { if (fi < 0) fi = i; pi = i; }
+    const base = splitKey(g.key).base;
+    return {
+      g, base, label: g.label,
+      period: li >= 0 ? res.periods[li] : '—',
+      posts: li >= 0 ? g.headcount[li] : 0,
+      disc: li >= 0 ? g.disclosureRate[li] : null,
+      lo: pi >= 0 ? g.lo[pi] : null, hi: pi >= 0 ? g.hi[pi] : null,
+      payPeriod: pi >= 0 ? res.periods[pi] : null,
+      change: fi >= 0 && pi > fi ? pctChange(g.lo[fi], g.lo[pi]) : null,
+      since: fi >= 0 && pi > fi ? res.periods[fi] : null,
+    };
+  }).filter((r) => r.posts > 0 || r.lo != null);
+
+  let lo = Infinity, hi = -Infinity;
+  for (const r of rows) { if (r.lo != null) lo = Math.min(lo, r.lo); if (r.hi != null) hi = Math.max(hi, r.hi); }
+  const rangeBar = (a: number | null, b: number | null) => {
+    const el = h('span', { class: 'rangebar', 'aria-hidden': 'true' });
+    if (a != null && b != null && hi > lo) {
+      el.append(h('span', { style: { left: `${((a - lo) / (hi - lo)) * 100}%`, width: `${Math.max(2, ((b - a) / (hi - lo)) * 100)}%` } }));
+    }
+    return el;
+  };
+
+  let sort: LeagueSort = 'posts';
+  const host = h('div', {});
+  const open = (base: string) => {
+    if (dimension === 'department') {
+      const i = ds.orgIdx.get(base);
+      if (i != null) { hiddenSeries.clear(); update({ depts: [i], dimension: 'grade', measure: 'medianPay', tab: 'explore' }); }
+    } else {
+      const i = Number(base.slice(1));
+      if (Number.isFinite(i)) { hiddenSeries.clear(); update({ profs: [i], dimension: 'grade', measure: 'medianPay', tab: 'explore' }); }
+    }
+    window.scrollTo({ top: 0 });
+  };
+  const draw = () => {
+    const by: Record<LeagueSort, (a: typeof rows[number], b: typeof rows[number]) => number> = {
+      posts: (a, b) => b.posts - a.posts,
+      pay: (a, b) => (b.lo ?? -1) - (a.lo ?? -1),
+      disclosure: (a, b) => (b.disc ?? -1) - (a.disc ?? -1),
+      change: (a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity),
+      name: (a, b) => a.label.localeCompare(b.label),
+    };
+    const sorted = rows.slice().sort(by[sort]);
+    const th = (label: string, key: LeagueSort | null, numCol = false) => h('th', {
+      scope: 'col', class: numCol ? 'num' : '', 'aria-sort': key && key === sort ? 'descending' : 'none',
+    }, [key ? h('button', { class: 'th-sort' + (key === sort ? ' on' : ''), type: 'button', onClick: () => { sort = key; draw(); } }, [label]) : label]);
+    const table = h('table', { class: 'fs-table league' });
+    table.append(h('thead', {}, [h('tr', {}, [
+      th(dimension === 'department' ? 'Organisation' : 'Profession', 'name'),
+      th('Latest filing', null),
+      th('Posts', 'posts', true),
+      th('Pay published', 'disclosure', true),
+      th('Median band', 'pay', true),
+      th('', null),
+      th('Floor change', 'change', true),
+    ])]));
+    const tb = h('tbody', {});
+    for (const r of sorted) {
+      tb.append(h('tr', {}, [
+        h('td', {}, [h('button', { class: 'link-btn', type: 'button', title: 'Open in Explore, by grade', onClick: () => open(r.base) }, [r.label])]),
+        h('td', {}, [r.period]),
+        h('td', { class: 'num' }, [num(r.posts)]),
+        h('td', { class: 'num' }, [share(r.disc)]),
+        h('td', { class: 'num' }, [r.lo != null ? band(r.lo, r.hi, gbp) : 'too few']),
+        h('td', {}, [rangeBar(r.lo, r.hi)]),
+        h('td', { class: 'num' }, [r.change != null ? `${pct(r.change)} since ${r.since}` : '—']),
+      ]));
+    }
+    table.append(tb);
+    clear(host).append(h('div', { class: 'table-scroll', style: { maxHeight: '560px' } }, [table]));
+  };
+  draw();
+  return h('div', { class: 'card' }, [
+    h('div', { class: 'card-head' }, [append(h('div', {}), [
+      h('h3', {}, [title]),
+      h('div', { class: 'card-sub' }, [
+        `Median band at each one's latest filing with at least ${floor} published bands · ${rows.length} rows · click a name to explore it by grade`,
+      ]),
+    ])]),
+    host,
+  ]);
+}
+
+/** The external figures the benchmark build carries, as tables: official pay
+ *  ranges, the SSRB market comparison and Civil Service Statistics. */
+function benchmarkCards(): HTMLElement {
+  const wrap = h('div', { class: 'view' }, [h('div', { class: 'rank-note' }, ['Loading the comparators…'])]);
+  const token = renderToken;
+  loadBenchmarks().then((bm) => {
+    if (token !== renderToken) return;
+    clear(wrap);
+    const tableCard = (title: string, sub: string, head: TableHead[], rows: (string | Node)[][], note?: string) => {
+      const c = h('div', { class: 'card' }, [
+        h('div', { class: 'card-head' }, [append(h('div', {}), [h('h3', {}, [title]), h('div', { class: 'card-sub' }, [sub])])]),
+        fsTable(head, rows.map((cells) => ({ cells })), { maxHeight: '420px' }),
+      ]);
+      if (note) c.append(h('p', { class: 'rank-note' }, [note]));
+      return c;
+    };
+    const money = (n: number | null | undefined) => (n == null ? '—' : gbp(n));
+
+    const bands = scsPayBands(bm).filter((p) => p.value).sort((a, b) => b.year - a.year);
+    if (bands.length) {
+      const names = [...new Set(bands.flatMap((p) => p.value!.bands.map((b) => b.band)))];
+      wrap.append(tableCard('Official SCS pay ranges', 'Cabinet Office SCS pay practitioner guides · minimum to maximum by pay band',
+        [{ label: 'Pay year' }, ...names.map((n) => ({ label: `Band ${n}`, num: true }))],
+        bands.map((p) => [p.value!.payYear, ...names.map((n) => {
+          const b = p.value!.bands.find((x) => x.band === n);
+          return b ? `${gbp(b.min)}–${gbp(b.max)}` : '—';
+        })])));
+    }
+
+    const mc = ssrbMarketComparison(bm);
+    const live = mc.value as Record<string, Record<string, number | null>> | null;
+    if (live?.civilService) {
+      const grades: [string, string][] = [['deputyDirector', 'Deputy Director (SCS1)'], ['director', 'Director (SCS2)'], ['directorGeneral', 'Director General (SCS3)']];
+      wrap.append(tableCard('Market comparison', 'Median base salary by grade, civil service against wider public and private sectors · SSRB evidence (Korn Ferry)',
+        [{ label: 'Grade' }, { label: 'Civil Service', num: true }, { label: 'Wider public', num: true }, { label: 'Private', num: true }, { label: 'Private gap', num: true }],
+        grades.map(([k, label]) => {
+          const cs = live.civilService?.[k] ?? null, pr = live.private?.[k] ?? null;
+          return [label, money(cs), money(live.public?.[k]), money(pr), cs != null && pr != null ? pct(((cs - pr) / pr) * 100, 0) : '—'];
+        }),
+        'One year, base pay only. The civil service pension (alpha) is worth roughly 23.6–28% of salary in employer contributions and is not in these figures.'));
+    }
+
+    const acses = bm.acses?.tables as Record<string, { title?: string; rows?: unknown[] }> | undefined;
+    const levels = (acses?.levelMedians?.rows ?? []) as { level: string; median: number | null }[];
+    if (levels.length) {
+      wrap.append(tableCard('Civil Service Statistics: median salary by responsibility level', `ACSES, as at ${bm.acses?.asOf ?? '—'} · whole civil service`,
+        [{ label: 'Level' }, { label: 'Median salary', num: true }],
+        levels.map((r) => [r.level, money(r.median)])));
+    }
+    const profs = (acses?.professionQuartiles?.rows ?? []) as { profession: string; p25: number | null; median: number | null; p75: number | null }[];
+    if (profs.length) {
+      wrap.append(tableCard('Civil Service Statistics: salary by profession', `ACSES, as at ${bm.acses?.asOf ?? '—'} · all grades, not only the SCS`,
+        [{ label: 'Profession' }, { label: 'Lower quartile', num: true }, { label: 'Median', num: true }, { label: 'Upper quartile', num: true }],
+        profs.slice().sort((a, b) => (b.median ?? 0) - (a.median ?? 0)).map((r) => [r.profession, money(r.p25), money(r.median), money(r.p75)])));
+    }
+    const t25 = acses?.scsMedianByOrg as { rows?: [number, string, number | null, string | null][]; parents?: string[] } | undefined;
+    const byOrg = t25?.rows ?? [];
+    const orgRows = byOrg.filter((r) => r[2] != null);
+    if (orgRows.length) {
+      wrap.append(tableCard('Civil Service Statistics: SCS median salary by organisation', `ACSES, as at ${bm.acses?.asOf ?? '—'} · the official control total for the medians in this corpus`,
+        [{ label: 'Organisation' }, { label: 'Department group' }, { label: 'SCS median salary', num: true }],
+        orgRows.slice().sort((a, b) => (b[2] ?? 0) - (a[2] ?? 0)).map((r) => [r[1], t25?.parents?.[r[0]] ?? '', money(r[2])]),
+        `${byOrg.length - orgRows.length} organisations are suppressed because they have fewer than ten SCS, not none.`));
+    }
+  }).catch(() => { if (token === renderToken) clear(wrap).append(h('div', { class: 'rank-note' }, ['The comparator file could not be loaded.'])); });
+  return wrap;
+}
+
+function viewCompare(): HTMLElement {
+  const root = h('div', { class: 'view' });
+  root.append(
+    leagueTable('department', 'Organisations'),
+    leagueTable('profession', 'Professions'),
+    benchmarkCards(),
+    figSsrbRestatement(FIG('ssrbRestatement')),
+    figAgency(FIG('agencyDecomposition')),
+  );
+  return root;
+}
+
+function viewPosts(): HTMLElement {
+  return h('div', { class: 'view' }, [postLedger(), orgStructureBlock(), figHighEarners(FIG('highEarners'))]);
+}
+
+function viewRoles(): HTMLElement {
+  return h('div', { class: 'view' }, [roleFinder()]);
+}
+
+// ---------------------------------------------------------------------------
+// Data & method — what the corpus holds, how it was read, what it cannot say
+// ---------------------------------------------------------------------------
+
+function surveyCard(title: string, s: BuiltSurvey): HTMLElement {
+  const cells = h('div', { class: 'cellgrid kpis' });
+  for (const t of s.totals) {
+    cells.append(append(h('div', {}), [
+      h('div', { class: 'metric-label' }, [t.label]),
+      h('div', { class: 'metric-val' + (t.accent ? ' accent' : '') }, [t.value]),
+      t.note ? h('div', { class: 'metric-delta' }, [t.note]) : null,
+    ]));
+  }
+  const isNum = (i: number) => s.numCols.includes(i);
+  const table = h('table', { class: 'fs-table' });
+  table.innerHTML =
+    `<thead><tr>${s.columns.map((c, i) => `<th scope="col"${isNum(i) ? ' class="num"' : ''}>${esc(c)}</th>`).join('')}</tr></thead>` +
+    `<tbody>${s.rows.map((r) => `<tr>${r.cells.map((c, i) => `<td${isNum(i) ? ' class="num"' : ''}>${esc(String(c))}</td>`).join('')}</tr>`).join('')}` +
+    `<tr class="sigma">${s.sigma.map((c, i) => `<td${isNum(i) ? ' class="num"' : ''}>${esc(String(c))}</td>`).join('')}</tr></tbody>`;
+  return h('div', { class: 'card' }, [
+    h('div', { class: 'card-head' }, [append(h('div', {}), [h('h3', {}, [title]), h('div', { class: 'card-sub' }, [`as at ${s.asOf}`])])]),
+    cells, scrollTable(table),
+  ]);
+}
+
+function viewData(): HTMLElement {
+  const estate = estateSurvey();
+  const pop = populationSurvey();
+  const limits = h('div', { class: 'card' }, [
+    h('div', { class: 'card-head' }, [append(h('div', {}), [h('h3', {}, ['What the data cannot tell you'])])]),
+    h('ul', { class: 'limits-list' }, [...estate.cannotTellYou, ...pop.cannotTellYou].map((c) => rich('li', {}, fill(c)))),
+  ]);
+  const sources = h('div', { class: 'card' }, [
+    h('div', { class: 'card-head' }, [append(h('div', {}), [h('h3', { id: 'sources' }, ['Sources'])])]),
+    h('ol', { class: 'fs-sources' }, study.sources.map((src) => h('li', {}, [
+      h('span', { class: 'n' }, [`[${src.n}]`]),
+      append(h('span', {}), [
+        h('b', {}, [src.org]), ' — ', fill(src.what), ' ',
+        h('a', { href: src.url, rel: 'noopener', target: '_blank' }, ['link']),
+        src.asOf ? h('span', { class: 'metric-label', style: { display: 'block', marginTop: '4px' } }, [`as of ${fill(src.asOf)} · ${src.kind}`]) : null,
+        src.caveat ? h('span', { style: { display: 'block', color: 'var(--text-muted)' } }, [src.caveat]) : null,
+      ]),
+    ]))),
+  ]);
+  return h('div', { class: 'view' }, [
+    surveyCard('The corpus, by organisation family', estate),
+    surveyCard('What each post row says about pay', pop),
+    figCoverage(FIG('coverageMatrix')),
+    figUnclassified(FIG('unclassifiedShare'), subFor('share of posts')),
+    figCpih(FIG('cpihTable')),
+    limits,
+    changelogPanel(),
+    sources,
+  ]);
+}
+
+// ---------------------------------------------------------------------------
 // Render
 // ---------------------------------------------------------------------------
+
+/** The cube dimension a tab needs loaded before it can call series(). */
+function tabDimension(tab: TabId): Dimension {
+  switch (tab) {
+    case 'explore': return state.dimension;
+    case 'overview': return 'ddatPolicy';
+    case 'compare': case 'data': return 'profession';
+    default: return 'none';
+  }
+}
 
 function render(): void {
   const app = document.getElementById('app')!;
   clear(app);
-  app.append(topbar());
+  const tab: TabId = isTab(state.tab) ? state.tab : 'overview';
+  app.append(topbar(), tabsNav());
   const chips = filterChips();
   if (chips) app.append(chips);
-  app.append(tabsNav());
+  const main = h('main', { class: 'wrap view-main', id: 'tab-panel', role: 'tabpanel', 'aria-labelledby': `tab-${tab}`, tabindex: '-1' });
+  app.append(main, footer());
 
-  const main = h('main', {
-    class: 'wrap', id: 'beat-panel', role: 'tabpanel',
-    'aria-labelledby': `tab-${state.tab}`, tabindex: '-1',
-  });
-  app.append(main);
-  app.append(footer());
-
-  const beat = currentBeat();
   const token = ++renderToken;
-  main.append(h('div', { class: 'beat' }, [h('div', { class: 'rank-note' }, ['Reading the cube…'])]));
-
-  ensureFor(ds, toFilter(), beatDimension(beat))
+  main.append(h('div', { class: 'rank-note' }, ['Reading the cube…']));
+  ensureFor(ds, toFilter(), tabDimension(tab))
     .then(() => {
       if (token !== renderToken) return;
       clear(main);
       try {
-        switch (beat.template) {
-          case 'T0': renderFront(main); break;
-          case 'T2': renderSurvey(main, beat); break;
-          case 'T3': renderPosition(main, beat); break;
-          case 'T4': renderLedger(main, beat); break;
-          default: renderArgument(main, beat); break;
-        }
+        const view = tab === 'explore' ? viewExplore() : tab === 'compare' ? viewCompare()
+          : tab === 'roles' ? viewRoles() : tab === 'posts' ? viewPosts() : tab === 'data' ? viewData() : viewOverview();
+        main.append(view);
       } catch (err) {
         console.error(err);
-        clear(main).append(h('div', { class: 'beat' }, [
-          h('h1', { class: 'fs-h1' }, ['This beat could not be drawn']),
-          h('p', { class: 'fs-body' }, [String(err)]),
-        ]));
+        clear(main).append(h('div', { class: 'fs-warn' }, [h('div', { class: 'label' }, ['This view could not be drawn']), h('p', { class: 'rank-note' }, [String(err)])]));
       }
     })
     .catch((err) => {
       if (token !== renderToken) return;
-      clear(main).append(h('div', { class: 'beat' }, [
-        h('h1', { class: 'fs-h1' }, ['Could not load that layer']),
-        h('p', { class: 'fs-body' }, [String(err)]),
-      ]));
+      clear(main).append(h('div', { class: 'fs-warn' }, [h('div', { class: 'label' }, ['Could not load that layer']), h('p', { class: 'rank-note' }, [String(err)])]));
     });
 }
 
@@ -3779,49 +3278,32 @@ function render(): void {
 // Boot
 // ---------------------------------------------------------------------------
 
-/** Links written against the six-tab version still resolve to a beat. */
-const LEGACY_TAB: Record<string, string> = {
-  explore: 'finding', compare: 'finding', professions: 'who-wins',
-  structure: 'who-wins', records: 'who-wins', method: 'estate',
+/** Links written against the study's beats, or the six-tab version before
+ *  it, still land somewhere sensible. */
+const LEGACY_TAB: Record<string, TabId> = {
+  front: 'overview', problem: 'overview', estate: 'data', reading: 'explore', finding: 'explore',
+  'who-wins': 'posts', trust: 'data', next: 'overview',
+  professions: 'compare', structure: 'posts', records: 'posts', method: 'data',
 };
 
 async function boot(): Promise<void> {
   ds = await loadData('./data/');
   facts = computeFacts();
-
-  try {
-    const saved = localStorage.getItem('scs-depth');
-    if (saved === 'plain' || saved === 'research' || saved === 'technical') depth = saved;
-  } catch { /* private mode */ }
-
-  // A fresh visit opens on the front matter, because the findings are stated
-  // there and nowhere else. Only a shared link carries a beat, and a link
-  // written against the six-tab version still resolves to one.
   const fromHash = readHash();
   if (fromHash) {
     state = { ...state, ...fromHash };
-    if (!study.beats.some((b) => b.slug === state.tab)) state.tab = LEGACY_TAB[state.tab] ?? study.beats[0].slug;
+    if (!isTab(state.tab)) state.tab = LEGACY_TAB[state.tab] ?? 'overview';
   } else {
-    state.tab = study.beats[0].slug;
+    state.tab = 'overview';
   }
-
-  // One listener, registered once: the instrument is a fixed control surface
-  // above 1000px and a flow of blocks below it, and the chart height differs.
-  let wasNarrow = isNarrow();
-  window.addEventListener('resize', () => {
-    const now = isNarrow();
-    if (now !== wasNarrow) { wasNarrow = now; leversOpen = !now; render(); }
-  });
-  leversOpen = !isNarrow();
-
   render();
 }
 
 boot().catch((err) => {
   console.error(err);
   document.getElementById('app')!.innerHTML =
-    `<div class="wrap" style="padding:60px 20px"><h2 class="fs-h1">Could not load the data</h2>` +
-    `<p class="fs-body">${esc(String(err))}</p></div>`;
+    `<div class="wrap" style="padding:60px 20px"><h2>Could not load the data</h2>` +
+    `<p>${esc(String(err))}</p></div>`;
 });
 
 // ---------------------------------------------------------------------------
@@ -3836,15 +3318,11 @@ boot().catch((err) => {
 // One organisation's shard at a time, because the answer is per-department and
 // loading all 78 to show one tree would be indefensible.
 function orgStructureBlock(): HTMLElement {
-  const wrap = h('div', { style: { marginTop: '34px' } });
-  wrap.append(h('h3', { class: 'fs-subhead' }, ['The shape of a department']));
-  wrap.append(rich('p', { class: 'fs-body' },
-    'Pay says how much; the reporting line says how the senior estate is <b>arranged</b>. Each filing names the post '
-    + 'above, so a complete return reconstructs the hierarchy exactly as the department drew it. '
-    + 'A span here counts only <b>senior</b> direct reports: the organogram stops at the SCS boundary, so a deputy '
-    + 'director running a large junior team has a span of nought in this data. That is a property of the return, '
-    + 'not of the job.'));
-
+  const wrap = h('div', { class: 'card' });
+  wrap.append(h('div', { class: 'card-head' }, [append(h('div', {}), [
+    h('h3', {}, ['Department structure']),
+    h('div', { class: 'card-sub' }, ['The senior reporting tree as each department filed it. Spans count senior direct reports only.']),
+  ])]));
   const tierA = ds.meta.orgs.filter((o) => o.tier === 'A');
   const preferred = tierA.find((o) => o.id === 'DWP') ?? tierA[0];
   const controls = h('div', { class: 'beat-controls' });
@@ -3903,7 +3381,6 @@ function orgStructureBlock(): HTMLElement {
       };
     });
     body.append(card({
-      variant: 'figure', figNo: '5.8',
       title: `${orgLabel(id)} — the senior hierarchy at ${dateLabel(latest.date)}`,
       sub: `${num(latest.posts)} senior posts · ${num(latest.edges)} reporting lines · `
         + `${latest.depth} layer${latest.depth === 1 ? '' : 's'} · median span ${num(latest.medianSpan)} · source [1]`,
@@ -3941,7 +3418,6 @@ function orgStructureBlock(): HTMLElement {
     if (seriesAll.length >= 4) {
       const labels = seriesAll.map((s) => s.date);
       body.append(card({
-        variant: 'figure', figNo: '5.9',
         title: `${orgLabel(id)} — layers and span over time`,
         sub: `${num(seriesAll.length)} complete filings, ${dateLabel(seriesAll[0].date)} to ${dateLabel(latest.date)} · source [1]`,
         caption: 'Whether the senior estate has been flattening, or simply growing. Layers count the deepest chain in '
@@ -3977,7 +3453,6 @@ function orgStructureBlock(): HTMLElement {
     // ---- who supervises the most
     const top = latest.spans.slice(0, 12);
     body.append(card({
-      variant: 'figure', figNo: '5.10',
       title: `The widest spans at ${dateLabel(latest.date)}`,
       sub: `${orgLabel(id)} · senior direct reports only · source [1]`,
       caption: 'The posts with the most senior posts reporting directly to them. A wide span at the top of a '
@@ -4002,8 +3477,9 @@ function orgStructureBlock(): HTMLElement {
     }));
   };
 
-  loadBtn.addEventListener('click', run);
-  sel.addEventListener('change', () => { if (body.childNodes.length) run(); });
+  loadBtn.remove();
+  sel.addEventListener('change', run);
+  run();
   return wrap;
 }
 
@@ -4051,7 +3527,6 @@ function ssrbRestatementBlock(fig: StudyFigure, g: SsrbGap): HTMLElement {
   const bandName = (b: string) => b.replace(/\b\w/g, (c) => c.toUpperCase());
 
   wrap.append(card({
-    variant: 'figure', figNo: fig.no, caption: fig.caption,
     title: 'The gap, as published twice',
     sub: `Senior Salaries Review Body, ${editions.join(' and ')} reports · per cent below the comparator median · source [9]`,
     table: fsTable(
@@ -4097,12 +3572,7 @@ function ssrbRestatementBlock(fig: StudyFigure, g: SsrbGap): HTMLElement {
       + `${worst.readings[0].pct}% in the ${worst.readings[0].edition} report and `
       + `${worst.readings[worst.readings.length - 1].pct}% in the ${worst.readings[worst.readings.length - 1].edition} report, `
       + `a movement of ${num(worst.spreadPoints)} percentage points in a year that had already happened.`,
-      'The Review Body notes that its benchmarking supplier changed its civil service reference levels in October 2023, '
-      + 'which explains why a restatement occurred but not which reading is right — both remain published, and neither '
-      + 'is withdrawn.',
-      'The figure carrying this comparison is numbered differently in every edition, and the 2026 report drops it '
-      + `entirely: ${g.editionsWithoutTheFigure.includes(2026) ? 'the Review Body says it intends to return to the analysis in a future report' : 'see the editions list'}. `
-      + 'A series that ends is not a gap that closed.',
+      'Korn Ferry changed its civil service reference levels in October 2023; both readings remain published.',
     ],
   }));
   return wrap;
@@ -4336,7 +3806,6 @@ function orgTreeFigure(rows: PostRow[], date: string, orgName: string): HTMLElem
   draw();
 
   return card({
-    variant: 'figure', figNo: '5.11',
     title: `${orgName} — the reporting tree at ${dateLabel(date)}`,
     sub: (orphans > 0
       ? `${num(nodes)} of ${num(nodes + orphans)} senior posts placed in the hierarchy`
