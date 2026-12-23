@@ -61,7 +61,9 @@ const ROBOTS_URL = `${ORIGIN}/robots.txt`;
 const COPYRIGHT_URL = `${ORIGIN}/copyright`;
 const PAGE_TEMPLATE = '/jobs/uk/{slug}.do';
 const UA_TOKEN = 'scs-earnings-itjobswatch';
-const UA = `${UA_TOKEN}/1.0 (+https://strangeramblings.com; non-commercial research, one pass per month, CC BY-NC-SA attribution retained)`;
+// ITJW_UA sends another client name for one run; robots.txt is still read as UA_TOKEN.
+const UA = process.env.ITJW_UA
+  || `${UA_TOKEN}/1.0 (+https://strangeramblings.com; non-commercial research, one pass per month, CC BY-NC-SA attribution retained)`;
 const MIN_GAP_MS = 2000;
 const FETCH_TIMEOUT = 30000;
 const CACHE_DAYS = 25;
@@ -70,8 +72,9 @@ const N_FLOOR = 30;
 // roughly 7KB of licence, measurement and comparability prose that must travel
 // with the data, plus about 250 bytes per role over 40 roles. 20KB raw is the
 // honest ceiling for that shape; it is 5.4KB gzipped and loaded lazily, so it
-// costs the first paint nothing. Trim the role list before raising it again.
-const BUDGET_BYTES = 20 * 1024;
+// costs the first paint nothing. Raised to 32KB in December 2026 for the data
+// and product leadership titles the Next move page needs; still lazy.
+const BUDGET_BYTES = 32 * 1024;
 const MIN_RESOLVED = 25;
 const MIN_REPORTED = 15;
 const SCHEMA = 1;
@@ -297,8 +300,10 @@ const ROW_KEYS = [
   ['p25', s => s === '25 th percentile' || s === '25th percentile'],
   ['p75', s => s === '75 th percentile' || s === '75th percentile'],
   ['p90', s => s === '90 th percentile' || s === '90th percentile'],
-  ['ads', s => s.startsWith('permanent jobs requiring')],
-  ['vacancies', s => s.startsWith('permanent vacancies in the uk')],
+  // The site reworded both rows by December 2026: "Permanent IT Director jobs"
+  // and "Permanent job adverts in the UK matching a recognised job title".
+  ['ads', s => s.startsWith('permanent jobs requiring') || /^permanent (?!job adverts).+ jobs$/.test(s)],
+  ['vacancies', s => s.startsWith('permanent vacancies in the uk') || s.startsWith('permanent job adverts in the uk')],
   ['exLondonMedian', s => s.startsWith('uk excluding london median')],
 ];
 
@@ -338,7 +343,7 @@ function parseSummaryTable(tableHtml) {
 }
 
 function parseLocations(html) {
-  const m = html.match(/<table class="tab tabLocations"[^>]*>([\s\S]*?)<\/table>/i);
+  const m = html.match(/<table class="(?:tab tabLocations|data-table locations-table)"[^>]*>([\s\S]*?)<\/table>/i);
   if (!m) return {};
   const out = {};
   for (const cells of tableRows(m[1])) {
@@ -348,6 +353,13 @@ function parseLocations(html) {
     out[name] = { ads: parseCount(cells[2]), median: parseMoney(cells[3]) };
   }
   return out;
+}
+
+// What the adverts ask for: [skill, share of the title's adverts in per cent].
+function parseSkills(html) {
+  const m = html.match(/<table class="data-table co-table" aria-labelledby="co-occurring-top-heading"[^>]*>([\s\S]*?)<\/table>/i);
+  if (!m) return [];
+  return tableRows(m[1]).slice(1).map(c => [c[1], Number((String(c[2]).match(/[\d.]+/) || [])[0])]).filter(([name, v]) => name && Number.isFinite(v));
 }
 
 // "6 months to 15 Aug 2026" -> { months: 6, windowEnd: '2026-08-15' }
@@ -376,7 +388,7 @@ function parseTitlePage(html) {
   // disagree the page layout has moved under us and neither should be trusted.
   const prose = stripTags(head).match(/median[\s\S]{0,120}?salary in the UK is £([\d,]+)/i);
   const proseMedian = prose ? parseMoney(prose[1]) : null;
-  return { title, baseline, locations: parseLocations(html), proseMedian };
+  return { title, baseline, locations: parseLocations(html), skills: parseSkills(html), proseMedian };
 }
 
 // ---- the role list ---------------------------------------------------------
@@ -407,6 +419,17 @@ const ROLES = [
   { id: 'head-of-information-security', title: 'Head of Information Security', group: 'leadership', soc: '2135', scs: 'SCS1' },
   { id: 'head-of-cyber-security', title: 'Head of Cyber Security', group: 'leadership', soc: '2135', scs: 'SCS1' },
   { id: 'it-programme-manager', title: 'IT Programme Manager', group: 'leadership', soc: '2131', scs: 'Grade 6 to SCS1' },
+  // Data, AI and product leadership (added December 2026). Several do not
+  // resolve; that is recorded, because "no advertised market" is the finding.
+  { id: 'data-director', title: 'Data Director', group: 'leadership', soc: null, scs: 'SCS1 to SCS2', slugs: ['data director', 'director of data'] },
+  { id: 'director-of-engineering', title: 'Director of Engineering', group: 'leadership', soc: '1137', scs: 'SCS1 to SCS2', slugs: ['director of engineering', 'engineering director'] },
+  { id: 'digital-director', title: 'Digital Director', group: 'leadership', soc: '1137', scs: 'SCS1 to SCS2', slugs: ['digital director', 'director of digital'] },
+  { id: 'head-of-data-engineering', title: 'Head of Data Engineering', group: 'leadership', soc: null, scs: 'SCS1' },
+  { id: 'head-of-analytics', title: 'Head of Analytics', group: 'leadership', soc: null, scs: 'SCS1', slugs: ['head of analytics', 'head of data & analytics', 'head of data and analytics'] },
+  { id: 'head-of-ai', title: 'Head of AI', group: 'leadership', soc: null, scs: 'SCS1', slugs: ['head of ai', 'head of artificial intelligence'] },
+  { id: 'head-of-product', title: 'Head of Product', group: 'leadership', soc: null, scs: 'SCS1' },
+  { id: 'head-of-business-intelligence', title: 'Head of Business Intelligence', group: 'leadership', soc: null, scs: 'SCS1', slugs: ['head of business intelligence', 'head of bi'] },
+  { id: 'data-governance-manager', title: 'Data Governance Manager', group: 'practitioner', soc: null, scs: 'below SCS' },
   // Practitioner titles — the ladder below the SCS, and the recruitment market
   // an SCS1 DDaT post is competing against
   { id: 'enterprise-architect', title: 'Enterprise Architect', group: 'practitioner', soc: '2133', scs: 'below SCS' },
@@ -477,7 +500,7 @@ const COMPARABILITY = [
   'Titles are matched by name. A market "Head of IT" and an SCS deputy director leading a digital function are similar jobs in different institutions, not the same job. Every grade mapping in this file is a hypothesis.',
 ];
 
-const FIELD_GUIDE = 'roles[]: id, title, group (leadership or practitioner), soc (study SOC 2020 crosswalk, null where none applies), scs (hypothesised grade equivalence), status (ok, insufficient, absent or error), n (advertisements quoting a salary), median, pct [p10, p25, p75, p90], ads (advertisements in the window), london and exLondon [median, ads] from the source\'s location table, whose median is null when its advertisement count is below the floor, prior [[period label, n, median], ...] for the same window one and two years earlier. slug is present only when it differs from the lower-cased title; the page URL is source.urlTemplate with {slug} substituted and percent-encoded. Any money value may be null, meaning unpublished or suppressed; null never means zero. Only status "ok" figures cleared the n gate and may be drawn.';
+const FIELD_GUIDE = 'roles[]: id, title, group (leadership or practitioner), soc (study SOC 2020 crosswalk, null where none applies), scs (hypothesised grade equivalence), status (ok, insufficient, absent or error), n (advertisements quoting a salary), median, pct [p10, p25, p75, p90], ads (advertisements in the window), london and exLondon [median, ads] from the source\'s location table, whose median is null when its advertisement count is below the floor, prior [[period label, n, median], ...] for the same window one and two years earlier, skills [[name, per cent of the title\'s adverts], ...] for leadership titles. slug is present only when it differs from the lower-cased title; the page URL is source.urlTemplate with {slug} substituted and percent-encoded. Any money value may be null, meaning unpublished or suppressed; null never means zero. Only status "ok" figures cleared the n gate and may be drawn.';
 
 // ---- main ------------------------------------------------------------------
 async function main() {
@@ -591,6 +614,7 @@ async function main() {
         pct: parsed.baseline.pct,
         vacancies: parsed.baseline.vacancies,
         exLondonMedian: parsed.baseline.exLondonMedian,
+        prior: parsed.baseline.prior.filter(p => p.label).map(p => [String((p.label.match(/\d{4}/) || [p.label])[0]), p.n, p.median]),
       };
     }
     if (t.median != null && parsed.proseMedian != null && parsed.proseMedian !== t.median) {
@@ -610,6 +634,7 @@ async function main() {
       const locFig = (o) => (o ? [o.ads != null && o.ads >= N_FLOOR ? o.median : null, o.ads] : null);
       rec.london = locFig(parsed.locations['london']);
       rec.exLondon = locFig(parsed.locations['uk excluding london']);
+      if (role.group === 'leadership' && parsed.skills.length) rec.skills = parsed.skills.slice(0, 12);
       rec.prior = t.prior.filter(p => p.label).map(p => [String((p.label.match(/\d{4}/) || [p.label])[0]), p.n, p.median]);
     } else {
       rec.status = 'insufficient';
@@ -637,6 +662,12 @@ async function main() {
       }
       controls.push(entry);
     }
+  }
+
+  // A field that is empty on every role is a reworded page, not a quiet market.
+  if (out.some(r => r.status === 'ok')) {
+    if (out.every(r => r.ads == null)) warn('no role carries an advert count; the summary table has probably been reworded');
+    if (out.every(r => r.london == null && r.exLondon == null)) warn('no role carries a London figure; the locations table has probably changed');
   }
 
   // 5. Floor assertions. A run that quietly resolves almost nothing looks
@@ -836,6 +867,13 @@ function selfTest() {
   eq('London comes from the location table', p.locations['london'], { ads: 26, median: 100000 });
   eq('UK excluding London comes from the location table', p.locations['uk excluding london'], { ads: 42, median: 99000 });
   eq('the period parses', parsePeriod('6 months to 15 Aug 2026'), { label: '6 months to 15 Aug 2026', months: 6, windowEnd: '2026-08-15' });
+
+  eq('skills carry their share of adverts', parseSkills('<table class="data-table co-table" aria-labelledby="co-occurring-top-heading"><tr><th>Rank</th><th>Skill</th><th>Share</th><th>Job Ads</th></tr><tr><td>1</td><th>Cybersecurity</th><td><span></span>36.0%</td><td>32</td></tr></table>'), [['Cybersecurity', 36]]);
+
+  // The December 2026 layout.
+  const later = parseTitlePage(fixture.replace('Permanent jobs requiring a Test Role', 'Permanent Test Role jobs').replace('tab tabLocations', 'data-table locations-table'));
+  eq('the advert count survives the reworded row', later.title.ads, 74);
+  eq('the location table survives its new class', later.locations['london'], { ads: 26, median: 100000 });
 
   if (failed) { console.error(`\n${failed} self-test failure(s)`); process.exit(1); }
   console.log('self-test: all checks passed');

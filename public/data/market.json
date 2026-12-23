@@ -1,0 +1,771 @@
+{
+ "schema": 1,
+ "reviewed": "2026-12-23",
+ "note": "Curated by hand from the sources listed. Each figure was read in its source on the review date. Base pay unless a row says otherwise. Matching an outside job to a civil service grade is our judgement.",
+ "sources": {
+  "ev26": {
+   "publisher": "Cabinet Office",
+   "title": "Government evidence to the SSRB, 2027/28 pay round",
+   "url": "https://assets.publishing.service.gov.uk/media/6ad5e62a49ba86d6c953cb72/2026-10-19_Government_Evidence_to_the_SSRB_2027_28.pdf",
+   "date": "2026-10-19"
+  },
+  "guide": {
+   "publisher": "Cabinet Office",
+   "title": "SCS pay practitioner guide 2026/27",
+   "url": "https://assets.publishing.service.gov.uk/media/6a103a8e0026f30a6d421c96/2026-05-22_SCS_Pay_2026_27_Practitioner_Guide.pdf",
+   "date": "2026-05-22"
+  },
+  "ssrb": {
+   "publisher": "Senior Salaries Review Body",
+   "title": "Annual report 2026",
+   "url": "https://assets.publishing.service.gov.uk/media/6a0f2a5a0a1a96d9418d2799/Senior_Salaries_Review_Body_Report_2026.pdf",
+   "date": "2026-05"
+  },
+  "bars": {
+   "publisher": "Cabinet Office",
+   "title": "Business Appointment Rules for Crown servants",
+   "url": "https://www.gov.uk/government/publications/business-appointment-rules-for-crown-servants/business-appointment-rules-for-crown-servants",
+   "date": "read 2026-12-23"
+  },
+  "csmc": {
+   "publisher": "Cabinet Office",
+   "title": "Civil Service Management Code",
+   "url": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/566900/CSMC_November_2016.docx",
+   "date": "2016-11"
+  },
+  "he": {
+   "publisher": "Cabinet Office",
+   "title": "Senior officials’ salaries at 30 September 2025",
+   "url": "https://www.gov.uk/csv-preview/69ddfce41927a1a15933255b/High_Earner_list_2025_Master_Apr26.csv",
+   "date": "2025-09-30"
+  },
+  "ofcom": {
+   "publisher": "Ofcom",
+   "title": "Senior salary disclosure 2024",
+   "url": "https://www.ofcom.org.uk/siteassets/resources/documents/about-ofcom/how-ofcom-is-run/annual-reports/plans-and-financial-reporting/senior-salaries/senior-salary-disclosure-2024.pdf",
+   "date": "2024-10-31"
+  },
+  "fca": {
+   "publisher": "Financial Conduct Authority",
+   "title": "Annual report 2025/26, table 4",
+   "url": "https://assets.publishing.service.gov.uk/media/6a4e520c92f65594cb029a65/FCA_ARA_25-26.pdf",
+   "date": "2026"
+  },
+  "rw": {
+   "publisher": "Robert Walters",
+   "title": "UK salary survey 2027",
+   "url": "https://www.robertwalters.co.uk/content/dam/robert-walters-redesign/country/united-kingdom/files/salary-survey/UK-Robert-Walters-Salary-Survey.pdf",
+   "date": "2027 edition"
+  },
+  "rh": {
+   "publisher": "Robert Half",
+   "title": "UK salary guide 2027",
+   "url": "https://view.contentlink.roberthalfonline.com/emea/vcv/cve-sg27-brochure-uk-eng.pdf",
+   "date": "2027 edition"
+  },
+  "hs": {
+   "publisher": "Heidrick & Struggles",
+   "title": "Data, analytics and AI officers’ pay survey 2025",
+   "url": "https://www.heidrick.com/-/media/heidrickcom/publications-and-reports/2025-data-analytics-and-artificial-intelligence-officers-compensation-survey.pdf",
+   "date": "summer 2025"
+  },
+  "mp": {
+   "publisher": "Michael Page",
+   "title": "UK salary guide 2027",
+   "url": "https://www.michaelpage.co.uk/salary-guides/technology-transformation/leadership-head-data",
+   "date": "2027 edition"
+  },
+  "rec": {
+   "publisher": "KPMG and REC",
+   "title": "UK report on jobs, December 2026",
+   "url": "https://kpmg.com/uk/en/media/press-releases/2026/12/kpmg-and-rec-uk-report-on-jobs-december-2026.html",
+   "date": "2026-12-07"
+  },
+  "exec": {
+   "publisher": "executiverecruitment.co.uk",
+   "title": "How long a director search takes",
+   "url": "https://executiverecruitment.co.uk/blog/industry-insights-surveys/how-long-does-it-take-to-recruit-a-director-or-c-suite-executive/",
+   "date": "2026-11-23"
+  },
+  "csw": {
+   "publisher": "Civil Service World",
+   "title": "Director General adverts",
+   "url": "https://www.civilserviceworld.com/professions/article/dhsc-near300k-salary-offered-for-new-digital-director-general",
+   "date": "2026-01-21"
+  },
+  "csw2": {
+   "publisher": "Civil Service World",
+   "title": "DWP chief digital information officer advert",
+   "url": "https://www.civilserviceworld.com/professions/article/dwp-chief-digital-information-officer-200k-salary-job-advert",
+   "date": "2025-01-03"
+  },
+  "reg": {
+   "publisher": "The Register",
+   "title": "DSIT Director General adverts",
+   "url": "https://www.theregister.com/on-prem/2026/04/09/ukgovs-top-tech-jobs-pay-more-than-prime-minister-earns/5222232",
+   "date": "2026-04-09"
+  },
+  "reg2": {
+   "publisher": "The Register",
+   "title": "MoD Director General advert",
+   "url": "https://www.theregister.com/on-prem/2026/03/25/uk-defense-ministry-hunts-for-tech-chief-offers-162k/5219741",
+   "date": "2026-03-25"
+  },
+  "md1": {
+   "publisher": "Manchester Digital",
+   "title": "Government Chief Data Officer advert (repost)",
+   "url": "https://www.manchesterdigital.com/job/gds/chief-data-officer-gds-scs2",
+   "date": "2025-06-26"
+  },
+  "md2": {
+   "publisher": "Manchester Digital",
+   "title": "Government Chief Technology Officer advert (repost)",
+   "url": "https://www.manchesterdigital.com/job/gds/government-chief-technology-officer-dsit-scs2",
+   "date": "2025-10-31"
+  },
+  "md3": {
+   "publisher": "Manchester Digital",
+   "title": "MoD Chief AI and Data Officer advert (repost)",
+   "url": "https://www.manchesterdigital.com/job/gds/chief-artificial-intelligence-and-data-officer-ministry-of-defence-scs2",
+   "date": "2026-03-11"
+  },
+  "md4": {
+   "publisher": "Manchester Digital",
+   "title": "Home Office Chief Technology Officer advert (repost)",
+   "url": "https://www.manchesterdigital.com/job/gds/chief-technology-officer-home-office-scs2",
+   "date": "2026-05-19"
+  },
+  "md5": {
+   "publisher": "Manchester Digital",
+   "title": "NS&I Chief Data Officer advert (repost)",
+   "url": "https://www.manchesterdigital.com/job/gds/chief-data-officer-assistant-director-national-savings-and-investments-scs1",
+   "date": "2026-08-11"
+  },
+  "md6": {
+   "publisher": "Manchester Digital",
+   "title": "Insolvency Service digital chief advert (repost)",
+   "url": "https://www.manchesterdigital.com/job/gds/chief-digital-and-information-officer-insolvency-service-scs1",
+   "date": "2026-07-01"
+  },
+  "nott": {
+   "publisher": "University of Nottingham",
+   "title": "Chief Digital and Information Officer advert (repost)",
+   "url": "https://freehire.me/jobs/chief-digital-and-information-officer-university-of-nottingham-pa4vdxet",
+   "date": "2026-11-23"
+  }
+ },
+ "sectorMedians": {
+  "src": "ev26",
+  "asOf": "October 2024",
+  "rows": [
+   {
+    "level": 1,
+    "civil": 90800,
+    "public": 101100,
+    "private": 133600
+   },
+   {
+    "level": 2,
+    "civil": 117600,
+    "public": 165700,
+    "private": 226200
+   }
+  ],
+  "caveat": "The chart is labelled 2024, but its civil service figures match the April 2025 medians, and last year’s evidence gave slightly lower ones for the same date. No figure is published for Directors General. It covers every kind of senior job, not only digital."
+ },
+ "official": {
+  "src": "ssrb",
+  "asOf": "April 2025",
+  "rows": [
+   {
+    "level": 1,
+    "digital": 95100,
+    "all": 90800
+   },
+   {
+    "level": 2,
+    "digital": 140000,
+    "all": 117600
+   }
+  ]
+ },
+ "outside": [
+  {
+   "level": 1,
+   "role": "Head of Data and Analytics",
+   "who": "UK, Robert Half",
+   "lo": 72750,
+   "mid": 77250,
+   "midIs": "median",
+   "hi": 86750,
+   "src": "rh"
+  },
+  {
+   "level": 1,
+   "role": "Head of Data",
+   "who": "UK, Michael Page",
+   "lo": 100000,
+   "mid": null,
+   "midIs": null,
+   "hi": 150000,
+   "src": "mp"
+  },
+  {
+   "level": 1,
+   "role": "Head of Data and AI",
+   "who": "London, public sector and charities",
+   "lo": 120000,
+   "mid": 132500,
+   "midIs": "average",
+   "hi": 145000,
+   "src": "rw"
+  },
+  {
+   "level": 1,
+   "role": "Head of Data, Analytics or Engineering",
+   "who": "London, 250 staff or more",
+   "lo": 145000,
+   "mid": 170000,
+   "midIs": "average",
+   "hi": 195000,
+   "src": "rw"
+  },
+  {
+   "level": 1,
+   "role": "Head of AI",
+   "who": "London, 250 staff or more",
+   "lo": 140000,
+   "mid": 168000,
+   "midIs": "average",
+   "hi": 195000,
+   "src": "rw"
+  },
+  {
+   "level": 2,
+   "role": "Chief Data Officer",
+   "who": "UK, Robert Half",
+   "lo": 95000,
+   "mid": 140000,
+   "midIs": "median",
+   "hi": 175000,
+   "src": "rh"
+  },
+  {
+   "level": 2,
+   "role": "Director of Data and AI",
+   "who": "London, public sector and charities",
+   "lo": 140000,
+   "mid": null,
+   "midIs": null,
+   "hi": 170000,
+   "src": "rw",
+   "more": true
+  },
+  {
+   "level": 2,
+   "role": "Director of Data",
+   "who": "London, 50 to 250 staff",
+   "lo": 160000,
+   "mid": 175100,
+   "midIs": "average",
+   "hi": 190000,
+   "src": "rw"
+  },
+  {
+   "level": 2,
+   "role": "Director of Data",
+   "who": "London, 250 staff or more",
+   "lo": 185000,
+   "mid": 216300,
+   "midIs": "average",
+   "hi": 245000,
+   "src": "rw"
+  },
+  {
+   "level": 2,
+   "role": "Data, analytics and AI officers",
+   "who": "UK, 58 people surveyed",
+   "lo": 100000,
+   "mid": 177000,
+   "midIs": "median",
+   "hi": 223000,
+   "src": "hs"
+  },
+  {
+   "level": 3,
+   "role": "Chief Data or Information Officer",
+   "who": "London, public sector and charities",
+   "lo": 160000,
+   "mid": null,
+   "midIs": null,
+   "hi": 190000,
+   "src": "rw",
+   "more": true
+  },
+  {
+   "level": 3,
+   "role": "Chief Information Officer",
+   "who": "UK, Robert Half",
+   "lo": 150000,
+   "mid": 200000,
+   "midIs": "median",
+   "hi": 250000,
+   "src": "rh"
+  },
+  {
+   "level": 3,
+   "role": "Chief Information Officer",
+   "who": "London, 250 staff or more",
+   "lo": 165000,
+   "mid": 211200,
+   "midIs": "average",
+   "hi": 260000,
+   "src": "rw"
+  },
+  {
+   "level": 3,
+   "role": "Chief Data Officer",
+   "who": "London, 250 staff or more",
+   "lo": 195000,
+   "mid": 259900,
+   "midIs": "average",
+   "hi": 325000,
+   "src": "rw"
+  }
+ ],
+ "sectors": {
+  "src": "mp",
+  "role": "Chief Information Officer",
+  "rows": [
+   [
+    "Banking",
+    250000,
+    500000
+   ],
+   [
+    "Business services",
+    135000,
+    470000
+   ],
+   [
+    "Software",
+    145000,
+    460000
+   ],
+   [
+    "Retail",
+    140000,
+    400000
+   ],
+   [
+    "Consumer goods",
+    130000,
+    400000
+   ],
+   [
+    "Telecoms",
+    135000,
+    400000
+   ],
+   [
+    "Manufacturing",
+    120000,
+    300000
+   ],
+   [
+    "Education",
+    100000,
+    250000
+   ],
+   [
+    "NHS",
+    100000,
+    220000
+   ],
+   [
+    "Charities",
+    90000,
+    220000
+   ]
+  ]
+ },
+ "package": {
+  "src": "hs",
+  "people": 58,
+  "bonus": 86,
+  "equity": 81,
+  "cashMedian": 180000,
+  "equityMedian": 144000
+ },
+ "nextdoor": [
+  {
+   "role": "Chief Digital and Information Officer",
+   "body": "University of Nottingham",
+   "lo": 135456,
+   "hi": 172992,
+   "src": "nott",
+   "note": "Advertised November 2026"
+  },
+  {
+   "role": "Director, Data",
+   "body": "Ofcom",
+   "lo": 150000,
+   "hi": 155000,
+   "src": "ofcom",
+   "note": "October 2024"
+  },
+  {
+   "role": "Head of Cyber Operations",
+   "body": "Sellafield Ltd",
+   "lo": 170000,
+   "hi": 175000,
+   "src": "he"
+  },
+  {
+   "role": "Chief Digital and Information Officer",
+   "body": "Money and Pensions Service",
+   "lo": 174000,
+   "hi": 180000,
+   "src": "he"
+  },
+  {
+   "role": "Chief Information Officer",
+   "body": "Nuclear Restoration Services",
+   "lo": 180000,
+   "hi": 185000,
+   "src": "he"
+  },
+  {
+   "role": "Group Chief Information Officer",
+   "body": "Nuclear Decommissioning Authority",
+   "lo": 185000,
+   "hi": 190000,
+   "src": "he"
+  },
+  {
+   "role": "Chief Data and Analytics Officer",
+   "body": "NHS England",
+   "lo": 195000,
+   "hi": 200000,
+   "src": "he"
+  },
+  {
+   "role": "Group Chief Information Officer",
+   "body": "Network Rail",
+   "lo": 200000,
+   "hi": 205000,
+   "src": "he"
+  },
+  {
+   "role": "Chief Digital Information Officer",
+   "body": "National Highways",
+   "lo": 220000,
+   "hi": 225000,
+   "src": "he"
+  },
+  {
+   "role": "Chief Technology Officer",
+   "body": "Advanced Research and Invention Agency",
+   "lo": 260000,
+   "hi": 265000,
+   "src": "he",
+   "note": "5% pension"
+  },
+  {
+   "role": "Chief Information Officer",
+   "body": "Sellafield Ltd",
+   "lo": 280000,
+   "hi": 285000,
+   "src": "he"
+  },
+  {
+   "role": "Chief Data, Information and Intelligence Officer",
+   "body": "Financial Conduct Authority",
+   "lo": 330000,
+   "hi": 330000,
+   "src": "fca",
+   "note": "2025/26, before pension"
+  }
+ ],
+ "nextdoorNote": "Most of the blocks for other public bodies come from a register that only lists pay of £174,000 or more, so they show the top of that market and not its middle.",
+ "adverts": [
+  {
+   "level": 3,
+   "role": "Defence Chief Digital and Information Officer",
+   "body": "Ministry of Defence",
+   "lo": 270000,
+   "hi": 300000,
+   "src": "reg2",
+   "note": "March 2026"
+  },
+  {
+   "level": 3,
+   "role": "Director General, technology, digital and data",
+   "body": "Department of Health and Social Care",
+   "lo": null,
+   "hi": 285000,
+   "src": "csw",
+   "note": "January 2026, up to"
+  },
+  {
+   "level": 3,
+   "role": "Two digital Directors General",
+   "body": "Science, Innovation and Technology",
+   "lo": 200000,
+   "hi": 260000,
+   "src": "reg",
+   "note": "April 2026"
+  },
+  {
+   "level": 3,
+   "role": "Chief Digital Information Officer",
+   "body": "Work and Pensions",
+   "lo": 200000,
+   "hi": 200000,
+   "src": "csw2",
+   "note": "January 2025"
+  },
+  {
+   "level": 3,
+   "role": "Director General, digital foundations",
+   "body": "Science, Innovation and Technology",
+   "lo": 174000,
+   "hi": 174000,
+   "src": "reg",
+   "note": "April 2026"
+  },
+  {
+   "level": 2,
+   "role": "Chief AI and Data Officer",
+   "body": "Ministry of Defence",
+   "lo": 185000,
+   "hi": 185000,
+   "src": "md3",
+   "note": "March 2026, plus a bonus of up to £25,000"
+  },
+  {
+   "level": 2,
+   "role": "Government Chief Data Officer",
+   "body": "Government Digital Service",
+   "lo": 100000,
+   "hi": 175000,
+   "src": "md1",
+   "note": "June 2025"
+  },
+  {
+   "level": 2,
+   "role": "Government Chief Technology Officer",
+   "body": "Government Digital Service",
+   "lo": 100000,
+   "hi": 162500,
+   "src": "md2",
+   "note": "October 2025"
+  },
+  {
+   "level": 2,
+   "role": "Chief Technology Officer",
+   "body": "Home Office",
+   "lo": 120000,
+   "hi": 150000,
+   "src": "md4",
+   "note": "May 2026"
+  },
+  {
+   "level": 1,
+   "role": "Chief Digital and Information Officer",
+   "body": "Insolvency Service",
+   "lo": 86000,
+   "hi": 117800,
+   "src": "md6",
+   "note": "July 2026"
+  },
+  {
+   "level": 1,
+   "role": "Chief Data Officer",
+   "body": "NS&I",
+   "lo": 86000,
+   "hi": 117800,
+   "src": "md5",
+   "note": "August 2026"
+  }
+ ],
+ "pension": {
+  "src": "ev26",
+  "now": 28.97,
+  "next": 22.32,
+  "nextFrom": "April 2027",
+  "accrual": 2.32,
+  "member": 7.35
+ },
+ "rules": [
+  {
+   "id": "promotion",
+   "head": "Promoted inside: 10% or the bottom of the range",
+   "text": "On promotion a senior civil servant gets a 10% rise or the minimum of the new range. A higher start needs the Permanent Secretary and the head of profession to agree that the job is much bigger.",
+   "src": "guide",
+   "page": "10"
+  },
+  {
+   "id": "level",
+   "head": "Moved across: nothing",
+   "text": "A move at the same grade brings no rise. The bigger job pays the same.",
+   "src": "guide",
+   "page": "10"
+  },
+  {
+   "id": "progression",
+   "head": "Staying put: £750 to £4,000 a year",
+   "text": "Since April 2026 a rating of achieving or better adds a fixed sum to base pay, on top of the yearly award. It is smaller in the top quarter of the range, stops at the maximum, and is reviewed every year.",
+   "src": "guide",
+   "page": "4 and 5"
+  },
+  {
+   "id": "external",
+   "head": "Hired from outside: you can negotiate",
+   "text": "Outside candidates can negotiate within the range, and a department can go up to 20% above the advertised maximum. A 2026 review of Director General pay found outsiders earning 11.3% more than insiders who performed better.",
+   "src": "ssrb",
+   "page": "55",
+   "src2": "ev26",
+   "page2": "21"
+  },
+  {
+   "id": "top",
+   "head": "Outsiders start near the top",
+   "text": "About 19% of Directors hired from outside are near or above the top of the range, against 3% of those promoted. For Deputy Directors it is 24% against 3%.",
+   "src": "ssrb",
+   "page": "59"
+  },
+  {
+   "id": "retain",
+   "head": "Staying can be worth something",
+   "text": "A retention allowance is usually £10,000 to £15,000 a year for up to three years. It is for people a department could lose, so it needs a case, and it cannot be used to attract someone new. Only 44 were being paid.",
+   "src": "ev26",
+   "page": "15"
+  },
+  {
+   "id": "control",
+   "head": "£174,000 is a line",
+   "text": "Pay above £174,000 needs approval from the centre before the job is advertised. One Director General job this year was advertised at exactly that figure.",
+   "src": "guide",
+   "page": "9"
+  },
+  {
+   "id": "leave",
+   "head": "Leaving: check the rules before you accept",
+   "text": "For two years after leaving, Directors and Deputy Directors must apply to their department if a new job touches their policy, regulation, contracts, commercial information, lobbying or consultancy. Directors General must apply for every job, and the Prime Minister decides.",
+   "src": "bars",
+   "page": null
+  },
+  {
+   "id": "notice",
+   "head": "Three months’ notice",
+   "text": "Senior civil servants give at least three months’ notice when they resign.",
+   "src": "csmc",
+   "page": null
+  }
+ ],
+ "turnover": {
+  "src": "ev26",
+  "years": "2025/26",
+  "post": 2.8,
+  "grade": 3.8,
+  "minimum": 3,
+  "external": 24.8,
+  "digitalResign": 2.0,
+  "digitalTurnover": 9.7,
+  "allTurnover": 11.3,
+  "caveat": "The Review Body’s 2026 report put digital resignations at 8.8% the year before. The two are not counted the same way, so do not read a fall into them."
+ },
+ "timing": {
+  "searchWeeks": [
+   10,
+   14
+  ],
+  "topWeeks": [
+   12,
+   20
+  ],
+  "src": "exec",
+  "noticeMonths": 3
+ },
+ "signals": [
+  {
+   "id": "hardest",
+   "way": "for",
+   "head": "Digital is the hardest senior job to fill",
+   "text": "Search firms told the Review Body that digital and data was the area where it was hardest to attract applicants.",
+   "src": "ssrb"
+  },
+  {
+   "id": "rec",
+   "way": "against",
+   "head": "Permanent hiring is falling",
+   "text": "Permanent placements fell for a second month in November 2026, and vacancies kept falling.",
+   "src": "rec"
+  },
+  {
+   "id": "reform",
+   "way": "wait",
+   "head": "A new Director General pay system is being tried",
+   "text": "The review was started partly because of digital and data jobs. Pilots are proposed, not agreed.",
+   "src": "ev26"
+  },
+  {
+   "id": "pension",
+   "way": "wait",
+   "head": "The pension rate falls in April 2027",
+   "text": "The employer’s rate drops from 28.97% to 22.32%. What you build up does not change: 2.32% of pay for each year. Quote the right one when you compare offers.",
+   "src": "ev26"
+  }
+ ],
+ "progression": {
+  "src": "guide",
+  "page": "4",
+  "from": "April 2026",
+  "bands": [
+   {
+    "level": 1,
+    "threshold": 109850,
+    "below": [
+     1000,
+     2000,
+     3000
+    ],
+    "above": [
+     750,
+     1500,
+     2250
+    ]
+   },
+   {
+    "level": 2,
+    "threshold": 148125,
+    "below": [
+     1500,
+     2500,
+     3500
+    ],
+    "above": [
+     1250,
+     2000,
+     2750
+    ]
+   },
+   {
+    "level": 3,
+    "threshold": 189825,
+    "below": [
+     2000,
+     3000,
+     4000
+    ],
+    "above": [
+     1750,
+     2500,
+     3250
+    ]
+   }
+  ],
+  "note": "Consolidated, up to the top of the range. Set by the year’s rating: achieving, high performing, exceeding. Reviewed every year."
+ }
+}

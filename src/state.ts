@@ -21,6 +21,10 @@ export type Basis = 'raw' | 'reweighted' | 'constant-scope';
 /** Small multiples: one axis for every panel, or one axis per panel. */
 export type Scale = 'shared' | 'own';
 
+/** The flat colour the studio's stage stands on (grounds.css). */
+export type Ground = 'ink' | 'cream' | 'orange' | 'petrol' | 'pale' | 'olive' | 'sky';
+export const GROUNDS: Ground[] = ['petrol', 'olive', 'sky', 'ink', 'pale', 'orange', 'cream'];
+
 export interface AppState {
   tab: string;
   measure: Measure;
@@ -42,6 +46,7 @@ export interface AppState {
   fam: string;
   /** the last Similar roles query, so a shared link reopens it */
   role: string;
+  ground: Ground;
 }
 
 export function defaultState(): AppState {
@@ -49,7 +54,7 @@ export function defaultState(): AppState {
     tab: 'explore', measure: 'medianPay', dimension: 'department',
     depts: [], profs: [], grades: [], ddat: 0, policy: 0, realTerms: false, showTable: false,
     tierB: false, basis: 'raw', scale: 'shared', disclosure: 'all', grain: 'quarter',
-    fam: '', role: '',
+    fam: '', role: '', ground: 'petrol',
   };
 }
 
@@ -66,6 +71,7 @@ export function encodeState(s: AppState): string {
     dd: s.ddat, po: s.policy, r: s.realTerms ? 1 : 0, tb: s.showTable ? 1 : 0,
     tr: s.tierB ? 1 : 0, bs: s.basis, sl: s.scale, ds: s.disclosure, gr: s.grain,
     ...(s.fam ? { fm: s.fam } : {}), ...(s.role ? { rl: s.role } : {}),
+    ...(s.ground !== 'petrol' ? { gd: s.ground } : {}),
   };
   return LZString.compressToEncodedURIComponent(JSON.stringify(packed));
 }
@@ -86,6 +92,7 @@ export function decodeState(hash: string): Partial<AppState> | null {
       grain: oneOf(GRAINS, p.gr, 'quarter'),
       fam: typeof p.fm === 'string' ? p.fm : '',
       role: typeof p.rl === 'string' ? p.rl.slice(0, 200) : '',
+      ground: oneOf(GROUNDS, p.gd, 'petrol'),
     };
   } catch { return null; }
 }

@@ -17,14 +17,22 @@ it claims to describe.
 
 | View | What it shows |
 |---|---|
-| **Overview** | headline figures (median band, cash and real change, disclosure, filers, posts above the PM) and six core charts, each opening in Explore |
-| **Explore** | one full-width chart with every control above it: job family, measure, break-down, cash or real, basis, period grain, organisation/profession/grade filters, DDaT or policy; a table twin and a limits strip stating `n`, band width and disclosure. With a job family selected the series are counted from the post records, because the cubes hold no job titles |
+| **Overview** | a wall of posters, each one figure drawn as its own count (the spread of pay, the median band by year, pay published, digital directors against the rest, place in the range, the digital ladder, posts above the PM), then the same figures as charts, each opening in the studio |
+| **Studio** | one chart on a coloured stage with every setting in a panel beside it: starting points, job family, measure, break-down, cash or real, basis, period grain, organisation/profession/grade filters, DDaT or policy; a table twin and a limits strip stating `n`, band width and disclosure. With a job family selected the series are counted from the post records, because the cubes hold no job titles |
+| **Next move** | what digital, data and technology leaders are paid in the civil service, at other public bodies and outside, on one scale; a stay-or-go calculator that counts bonus and pension; pay by sector; what adverts ask for; the posts a grade up; when to look; and the rules that set pay. The reader's own figures stay in `localStorage` and never enter the link |
 | **Compare** | sortable league tables by organisation and profession, official SCS pay ranges, the SSRB market comparison, Civil Service Statistics tables, the SSRB restatement and agency decomposition |
-| **Similar roles** | finds posts doing the same job under different titles (a job-family matcher in `src/roles.ts`: title, then unit, then the post reported to, then profession) and reads their pay now and year by year, with and without each withheld post's own last published band (up to 3 years old). Follows the topbar population switch, showing core departments and the wider sector side by side |
+| **Similar roles** | finds posts doing the same job under different titles (a job-family matcher in `src/roles.ts`: title, then unit, then the post reported to, then profession) and reads their pay now and year by year, with and without each withheld post's own last published band (up to 3 years old). Follows the population switch, showing core departments and the wider sector side by side |
 | **Posts** | the post ledger (filterable by job family), each department's senior reporting tree, and the Cabinet Office high-earner lists |
 | **Data & method** | the corpus by family, what each row says about pay, the coverage matrix, CPIH, limits, refresh history and sources |
 
 The seven-beat field-study narrative was removed in December 2026; the page is now data first.
+
+## Look
+
+The page follows the site's poster design: flat grounds (`src/grounds.css`), square corners, no
+shadows, one figure per poster. A single series is drawn bare on its ground; two or more go on a
+paper plate, where the four series colours pass `npm run validate:palette`. `src/static-bar.css`
+is an unchanged copy of the site's project bar. Do not edit it here.
 
 ## External comparison
 
@@ -34,6 +42,11 @@ Review Body evidence, and the published SCS pay bands — mapped SCS role → SO
 market title. Every comparison states that organogram pay is **base pay only**: no bonus,
 no allowance, no London weighting and no employer pension, against a civil service `alpha`
 employer contribution worth roughly 23.6–28% of salary.
+
+`public/data/market.json` holds the outside-market figures used by Next move. It is curated by
+hand: every row names its source, and `scripts/test-move.mjs` fails if a row cites a source that
+is not listed or a source is listed and not used. Re-read the sources and update `reviewed` when
+new pay guides come out, in the autumn.
 
 An advertised-salary layer from IT Jobs Watch is included for digital roles under its own
 CC BY-NC-SA licence, kept in a separate file so it never contaminates the OGL provenance of
@@ -51,6 +64,7 @@ npm run ingest      # gather all senior organogram CSVs -> public/data/*.json
 npm test            # unit assertions for the parser/classifier
 
 node scripts/highearners.mjs --check   # cheap; only do a full run when it says CHANGED
+npm run insights    # posters and digital posts -> insights.json (also runs in every build)
 npm run benchmarks  # ASHE / ACSES / SSRB / SCS pay bands -> benchmarks.json
 node scripts/itjobswatch.mjs           # advertised-salary layer, CC BY-NC-SA, quarantined
 

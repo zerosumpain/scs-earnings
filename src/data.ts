@@ -1386,5 +1386,5 @@ export function cagrOver(from: number | null, to: number | null, years: number):
 
 /** Format a band the way the study is allowed to state pay: as a range. */
 export function bandText(b: Band | null, fmt: (n: number) => string): string {
-  return b ? `${fmt(b.lo)}–${fmt(b.hi)}` : '—';
+  return b ? (b.lo === b.hi ? fmt(b.lo) : `${fmt(b.lo)}–${fmt(b.hi)}`) : '—';
 }

@@ -525,7 +525,7 @@ export interface ItjwFile {
   comparability: string[];
   fieldGuide: string;
   period: { label: string; months: number; windowEnd: string; priorLabels: string[] };
-  marketBaseline: { label: string; n: number; median: number; pct: number[]; vacancies: number; exLondonMedian: number };
+  marketBaseline: { label: string; n: number; median: number; pct: number[]; vacancies: number; exLondonMedian: number; prior?: [string, number | null, number | null][] };
   roles: ItjwRole[];
   coverage: Record<string, unknown>;
   warnings: string[];

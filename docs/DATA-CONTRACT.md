@@ -44,6 +44,8 @@ All monetary values are **pounds sterling, integer, nominal**. All dates are
 | `public/data/highearners.json` | lazy | 250 KB | 52.5 KB | the two Cabinet Office high-earner publications — section 9 |
 | `public/data/benchmarks.json` | lazy | 40 KB | 16.2 KB | external comparators (ASHE, ACSES, SSRB, SCS pay bands) — section 10 |
 | `public/data/benchmarks-itjw.json` | lazy | 15 KB | 5.4 KB | advertised-salary layer. **CC BY-NC-SA 4.0, not OGL** — quarantined, never merged into any other file. Its field-level contract lives inside the JSON itself (`fieldGuide`, `licence`, `gate`, `measure`) |
+| `public/data/insights.json` | opening page, after paint | 20 KB | 8.6 KB | derived by `scripts/insights.mjs` from the cubes and shards on every build: digital posts in the newest core filings, the ladder, the place of directors in their range, the digital gap by year and the pay spread on the cover. Never edited by hand |
+| `public/data/market.json` | lazy | 12 KB | 5.5 KB | pay outside the civil service and the rules that set pay inside it. **Curated by hand**; every row carries a `src` that must exist in `sources`. Holds no names of people |
 | `public/data/ukgwa.json` | lazy | 40 KB | 3.3 KB | web-archive recovery report for the 2010-2012 era — section 11 |
 | `data/manifest.json` | **never shipped** | — | — | ingest state and diff baseline; tracked in git, not in `public/` |
 | `data/ukgwa.json` | **never shipped** | — | — | recovery state and idempotency baseline; tracked in git |

@@ -238,10 +238,10 @@ for (const tok of CANARY_TOKENS) {
     process.exit(2);
   }
 }
-if (TOKENS.get('--fs-body') !== 16 || TOKENS.get('--fs-label-xs') !== 12) {
+if (TOKENS.get('--fs-body') !== 17 || TOKENS.get('--fs-label-xs') !== 13) {
   console.error(
     `check-font-sizes: --fs-body resolves to ${TOKENS.get('--fs-body')}px and --fs-label-xs to ` +
-    `${TOKENS.get('--fs-label-xs')}px, expected 16 and 12. Either the scale moved or an --fs-* name ` +
+    `${TOKENS.get('--fs-label-xs')}px, expected 17 and 13. Either the scale moved or an --fs-* name ` +
     'has stopped being a length. That second case is the documented trap: a kit copy once defined ' +
     '--fs-body as a FONT FAMILY, which turns every font-size using it into invalid CSS the browser ' +
     'silently discards, form controls included.'

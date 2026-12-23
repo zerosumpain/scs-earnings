@@ -61,6 +61,10 @@ const BUDGETS = [
   { file: 'ssrb-gap.json',        gz: 20 * KB,  raw: 120 * KB,       paint: false, load: 'lazy' },
   { file: 'benchmarks.json',      gz: 40 * KB,  raw: null,           paint: false, load: 'lazy' },
   { file: 'benchmarks-itjw.json', gz: 15 * KB,  raw: null,           paint: false, load: 'lazy, quarantined' },
+  // Written by scripts/insights.mjs on every build. The opening page fetches it
+  // after first paint; the posters that use it wait for it.
+  { file: 'insights.json',        gz: 20 * KB,  raw: null,           paint: false, load: 'opening page, after paint' },
+  { file: 'market.json',          gz: 12 * KB,  raw: null,           paint: false, load: 'lazy, curated by hand' },
   { file: 'changelog.json',       gz: 20 * KB,  raw: null,           paint: false, load: 'lazy' },
   // Written by scripts/ukgwa.mjs: what the web archive recovered for the
   // 2010-2012 era and, more usefully, what it could not. A provenance record
