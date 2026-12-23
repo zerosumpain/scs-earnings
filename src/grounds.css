@@ -1,0 +1,56 @@
+/* The front page's palette and its seven grounds, as plain values.
+ *
+ * SR-Main derives these from its design tokens (src/lib/styles/sr-grounds.css).
+ * This bundle carries none of those tokens, so they are written out here, the
+ * way Marbler's palette.css does it. Copy the values again if they move there.
+ *
+ * A GROUND is one flat colour a poster stands on. `data-ground="petrol"` sets
+ * the words (--p-text), the quieter words (--p-soft), two marks and a line for
+ * everything inside it. Words are never a mark: orange on petrol is a good disc
+ * and a poor sentence. No gradient, shadow or texture on a ground.
+ */
+:root {
+  --c-ink: #1a1008; --c-cream: #ede4d4; --c-paper: #f4eee4;
+  --c-orange: #e98639; --c-burnt: #be4f00; --c-rust: #582900;
+  --c-petrol: #055c65; --c-deep: #024148; --c-pale: #7db8c0;
+  --c-olive: #596439; --c-leaf: #8c9c5f; --c-night: #14100c; --c-sky: #0d2b2b;
+}
+[data-ground='ink']    { --p-ground: var(--c-night);  --p-text: var(--c-cream); --p-soft: #cfc5b5; --p-mark: var(--c-orange); --p-mark2: var(--c-pale); --p-line: #48433c; }
+[data-ground='cream']  { --p-ground: var(--c-cream);  --p-text: var(--c-ink);   --p-soft: #4a3f33; --p-mark: var(--c-burnt);  --p-mark2: var(--c-petrol); --p-line: #bdb2a2; }
+[data-ground='orange'] { --p-ground: var(--c-orange); --p-text: var(--c-ink);   --p-soft: #331e0e; --p-mark: var(--c-paper);  --p-mark2: var(--c-deep); --p-line: #b3672c; }
+[data-ground='petrol'] { --p-ground: var(--c-petrol); --p-text: var(--c-cream); --p-soft: #ccd1c4; --p-mark: var(--c-orange); --p-mark2: var(--c-pale); --p-line: #2e7b84; }
+[data-ground='pale']   { --p-ground: var(--c-pale);   --p-text: var(--c-ink);   --p-soft: #282822; --p-mark: var(--c-paper);  --p-mark2: var(--c-deep); --p-line: #638c90; }
+[data-ground='olive']  { --p-ground: var(--c-olive);  --p-text: var(--c-paper); --p-soft: #e1ddcf; --p-mark: var(--c-orange); --p-mark2: #bdc09a; --p-line: #7f8561; }
+[data-ground='sky']    { --p-ground: var(--c-sky);    --p-text: var(--c-cream); --p-soft: #cdc9bb; --p-mark: var(--c-orange); --p-mark2: var(--c-pale); --p-line: #35504f; }
+
+[data-ground] {
+  background: var(--p-ground);
+  color: var(--p-text);
+  --text-primary: var(--p-text);
+  --text-secondary: var(--p-soft);
+  --text-muted: var(--p-soft);
+  --text-ghost: var(--p-soft);
+  --accent: var(--p-text);
+  --accent-text: var(--p-text);
+  --line: var(--p-line);
+  --line-hair: var(--p-line);
+  --line-strong: var(--p-line);
+  --s1: var(--p-mark);
+  --chart-grid: var(--p-line);
+  --chart-axis: var(--p-soft);
+  --surface-card: var(--p-ground);
+}
+[data-ground] :focus-visible { outline-color: var(--p-text); }
+/* A sheet of paper laid on a ground: a chart or a table goes on one of these. */
+[data-ground] .plate {
+  background: var(--c-paper); color: var(--c-ink);
+  --text-primary: var(--c-ink); --text-secondary: #3d2e1a;
+  --text-muted: rgba(26, 16, 8, 0.74); --text-ghost: rgba(26, 16, 8, 0.62);
+  --accent: #c4570a; --accent-text: #943f07;
+  --line-hair: rgba(26, 16, 8, 0.1); --line: rgba(26, 16, 8, 0.14); --line-strong: rgba(26, 16, 8, 0.24);
+  --s1: #c4570a; --chart-grid: rgba(26, 16, 8, 0.09); --chart-axis: rgba(26, 16, 8, 0.22);
+  --surface-card: var(--c-paper);
+}
+@media print {
+  [data-ground] { --p-ground: white; --p-text: black; --p-soft: black; border-bottom: 3px solid black; }
+}

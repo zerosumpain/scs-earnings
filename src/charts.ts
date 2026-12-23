@@ -57,13 +57,13 @@ export const ORDINAL_PALETTE = ['#dd9a5e', '#c4570a', '#8a3a08', '#4d1f02'];
 // "Other" is not a colour, it is the absence of emphasis. --text-ghost. The
 // old #8a7a63 had chroma 0.039: it failed the 0.1 floor and read as grey, in
 // a system whose founding rule is that there are no greys.
-export const OTHER_COLOR = 'rgba(26,16,8,0.45)';
+export const OTHER_COLOR = 'var(--chart-other, rgba(26,16,8,0.45))';
 
 export const INK = '#1a1008';
-export const INK2 = '#3d2e1a';
+export const INK2 = 'var(--text-secondary, #3d2e1a)';
 export const MUTED = 'rgba(26,16,8,0.55)';
-export const GRID = 'rgba(26,16,8,0.09)';
-export const AXIS = 'rgba(26,16,8,0.22)';
+export const GRID = 'var(--chart-grid, rgba(26,16,8,0.09))';
+export const AXIS = 'var(--chart-axis, rgba(26,16,8,0.22))';
 /** Card surface, for knock-out rings and the gaps between stacked fills. */
 export const SURFACE = 'var(--surface-card, #f3ebdd)';
 
@@ -74,7 +74,9 @@ export const SURFACE = 'var(--surface-card, #f3ebdd)';
 export function colorFor(index: number, key?: string): string {
   if (key === 'other' || key === '__other') return OTHER_COLOR;
   if (index < 0 || index >= PALETTE.length) return OTHER_COLOR;
-  return PALETTE[index];
+  // The first slot follows the ground it stands on (grounds.css sets --s1); a
+  // chart with a second series is always put on paper, where all four pass.
+  return index === 0 ? `var(--s1, ${PALETTE[0]})` : PALETTE[index];
 }
 
 /** Ordinal colour for step `index` of `count` on a ranked scale. */
@@ -92,7 +94,7 @@ export function ordinalColor(index: number, count = ORDINAL_PALETTE.length): str
 // ---------------------------------------------------------------------------
 
 const T_MONO = "font-family:var(--font-mono,'JetBrains Mono',ui-monospace,monospace)";
-const T_SANS = "font-family:var(--font-body,'DM Sans',system-ui,sans-serif)";
+const T_SANS = "font-family:var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif)";
 const T_XS = 'font-size:var(--fs-label-xs,0.75rem)';
 
 const AXIS_TEXT = `${T_XS};${T_MONO};fill:var(--text-muted,rgba(26,16,8,0.65))`;
@@ -574,6 +576,8 @@ export function computeDomain(dmin: number, dmax: number, o: { yZero?: boolean; 
 
   lo = zero && dmin >= 0 ? 0 : Math.max(t0[0], dmin - step);
   hi = zero && dmax <= 0 ? 0 : Math.min(t0[t0.length - 1], dmax + step);
+  // Nothing here is ever below nothing: no axis that starts under £0.
+  if (dmin >= 0 && lo < 0) lo = 0;
   if (hi <= lo) hi = lo + (step || 1);
 
   const ticks = t0.filter((t) => t >= lo - 1e-9 && t <= hi + 1e-9);
@@ -1282,7 +1286,7 @@ export function fanChart(container: HTMLElement, opts: FanOpts): ChartHandle {
     for (let i = 0; i < n; i++) { const v = opts.hi[i]; if (v == null) continue; up.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`); }
     for (let i = n - 1; i >= 0; i--) { const v = opts.lo[i]; if (v == null) continue; dn.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`); }
     if (up.length && dn.length) {
-      el('path', { d: `M${up.join(' L')} L${dn.join(' L')} Z`, fill: opts.color, opacity: 0.16 }, svg);
+      el('path', { d: `M${up.join(' L')} L${dn.join(' L')} Z`, fill: opts.color, opacity: opts.mid.some((v) => v != null) ? 0.24 : 1 }, svg);
     }
 
     let d = '', pen = false;

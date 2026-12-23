@@ -137,7 +137,7 @@ export function measureLabel(measure: string): string {
     p25: 'Lower quartile',
     p75: 'Upper quartile',
     p90: 'Top decile',
-    paybill: 'Senior pay bill',
+    paybill: 'Published pay bill',
     headcount: 'Senior posts',
     fte: 'Senior FTE',
     disclosureRate: 'Disclosure rate',
@@ -160,7 +160,7 @@ export function measureUnit(measure: string): string {
   if (RATE_MEASURES.includes(measure)) return 'share of published senior posts';
   if (measure === 'headcount' || measure === 'posts') return 'published senior posts';
   if (measure === 'fte') return 'full-time equivalent';
-  if (measure === 'paybill') return '£ per year, base pay, FTE-weighted';
+  if (measure === 'paybill') return '£ per year, base pay, posts that publish it';
   if (COUNT_MEASURES.includes(measure)) return 'posts';
   return '£ per year, base pay';
 }

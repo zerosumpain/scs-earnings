@@ -27,14 +27,15 @@ const DIST = path.join(ROOT, 'dist');
 const SHOTS = path.join(ROOT, 'shots');          // gitignored
 const VIEWPORTS = [[1280, 1400], [390, 844]];
 
-// The eight beats, by the label rendered in the tab strip. Kept as a list rather
+// The seven rooms, by the label rendered in the tab strip. Kept as a list rather
 // than scraped so that a beat silently disappearing is a FAILURE, not a smaller
 // test that still passes.
 const BEATS = [
   'Overview',
-  'Explore',
-  'Compare',
+  'Studio',
+  'Next move',
   'Similar roles',
+  'Compare',
   'Posts',
   'Data & method',
 ];
@@ -110,7 +111,7 @@ const browser = await chromium.launch({ executablePath: execPath, args: ['--no-s
 const problems = [];
 let checks = 0;
 
-for (const [w, h] of VIEWPORTS) {
+async function drive([w, h]) {
   const tag = w >= 900 ? 'desktop' : 'mobile';
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   page.on('console', (m) => {
@@ -151,6 +152,11 @@ for (const [w, h] of VIEWPORTS) {
     if (!tab) { problems.push(`[${tag}] beat missing from the tab strip: ${label}`); continue; }
     await tab.click();
     await page.waitForTimeout(1200);
+    // A chart is first drawn off-document at 640 and corrected once it is
+    // measured. A busy machine can be caught between the two, so give it time
+    // to settle. One that never settles still fails the check below.
+    await page.waitForFunction(() => ![...document.querySelectorAll('svg')]
+      .some((s) => (s.getAttribute('viewBox') || '').split(' ')[2] === '640'), null, { timeout: 8000 }).catch(() => {});
     checks++;
 
     const m = await page.evaluate(() => ({
@@ -174,11 +180,22 @@ for (const [w, h] of VIEWPORTS) {
     if (m.stuck) problems.push(`[${tag}] ${label}: ${m.stuck} chart(s) stuck at the 640px fallback`);
     if (m.text < 400) problems.push(`[${tag}] ${label}: rendered almost no text (${m.text} chars)`);
 
+    // Each grade lays the pay ruler out afresh, and a label near its right edge
+    // can push the page sideways at one grade and not another.
+    if (label === 'Next move') for (const grade of ['Deputy Director', 'Director General', 'Director']) {
+      await page.locator('.mv-cover .opt').getByText(grade, { exact: true }).click();
+      await page.waitForTimeout(150);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (over > 0) problems.push(`[${tag}] Next move at ${grade}: scrolls sideways by ${over}px`);
+      checks++;
+    }
+
     const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     await page.screenshot({ path: path.join(SHOTS, `${tag}-${slug}.png`), fullPage: false });
   }
   await page.close();
 }
+await Promise.all(VIEWPORTS.map(drive));
 
 await browser.close();
 if (server) server.close();

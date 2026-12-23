@@ -15,6 +15,9 @@
 //      bounds and are drawn and printed as bounds.
 
 import './style.css';
+import './grounds.css';
+import './static-bar.css';
+import './studio.css';
 import {
   loadData, ensureFor, series, countAbove, periodIndex, isBandedMeasure,
   lastPopulatedIdx, firstPopulatedIdx, pctChange, N_FLOOR, loadChangelog,
@@ -33,7 +36,12 @@ import {
   roundedBand, countRange, measureFormat, measureLabel, measureUnit,
 } from './format';
 import { h, clear, append, esc, rich } from './dom';
-import { type AppState, type Basis, defaultState, readHash, writeHash } from './state';
+import { type AppState, type Basis, type Ground, GROUNDS, defaultState, decodeState, encodeState, readHash, writeHash } from './state';
+import { type Insights, loadInsights } from './insights';
+import { viewWall, type WallFacts } from './wall';
+import { viewMove } from './move';
+import { keptViews, keepView, dropView } from './kept';
+import { posterBlob, download } from './poster-export';
 import { stateToFilter, pmPayEntry, pmPayFor, PM_PAY_SOURCE, PM_PAY_VERIFIED_TO } from './query';
 import {
   loadPosts, groupPosts, searchPosts, structureSeriesDetailed, orgTree,
@@ -44,7 +52,7 @@ import {
   type JobFamily, type RowMeasure, type CarriedBand, type MatchBasis, type MatchResult, type PayRow, type PayStats,
 } from './roles';
 import {
-  loadBenchmarks, scsPayBands, ssrbMarketComparison,
+  loadBenchmarks, scsPayBands, ssrbMarketComparison, type Benchmarks,
 } from './benchmarks';
 import {
   study, type Figure as StudyFigure,
@@ -93,8 +101,12 @@ let rankBy: RankBy = 'size';
 
 /** Series hidden by a legend toggle on the instrument. */
 const hiddenSeries = new Set<string>();
-/** Which scope list the Scope lever has expanded. */
-let scopePanel: 'orgs' | 'profs' | 'grades' | null = null;
+/** Readings that need every department at once; loaded with the wall. */
+let insights: Insights | null = null;
+/** Official ranges and market comparators; loaded with the wall and Next move. */
+let bench: Benchmarks | null = null;
+/** Which groups of the studio's panel are open. It survives a re-render. */
+const openGroups = new Set<string>(['kept', 'start', 'what', 'split', 'who']);
 /** Organisation whose shard beat 05 decomposes. */
 let agencyOrg: string | null = null;
 
@@ -318,6 +330,13 @@ function restrictFilter(base: Filter, dimension: Dimension, keys: string[], cons
   }
 }
 
+/** A grade keeps its shade wherever it is drawn: junior light, senior dark. */
+function gradeColor(label: string): string | null {
+  const ladder = ds.meta.grades.filter((g) => /^SCS[1-4]\b/.test(g)).reverse();
+  const at = ladder.indexOf(label);
+  return at < 0 ? null : ordinalColor(at, ladder.length);
+}
+
 interface Display {
   drawn: Series[];
   /** every group, capped or not — the table twin and the ranked bar use this */
@@ -385,7 +404,7 @@ function buildDisplay(result: SeriesResult, filter: Filter, dimension: Dimension
   const drawn: Series[] = top.map((g, i) => ({
     key: g.key,
     label: g.label,
-    color: ordinal ? ordinalColor(i, Math.min(groups.length, MAX_CATEGORICAL)) : colorFor(i, g.key),
+    color: ordinal ? gradeColor(g.label) ?? colorFor(i, g.key) : colorFor(i, g.key),
     values: drawable(g),
   }));
 
@@ -427,7 +446,7 @@ function rankControl(disp: Display): HTMLElement | null {
   if (disp.ordinal || disp.all.length <= MAX_CATEGORICAL) return null;
   const opts: [RankBy, string][] = [['size', 'Largest'], ['pay', 'Highest on this measure']];
   return h('div', { class: 'fs-lens', role: 'group', 'aria-label': 'Which groups get a hue' }, [
-    h('span', { class: 'label' }, ['Four hues go to the:']),
+    h('span', { class: 'label' }, ['Colours go to the:']),
     ...opts.map(([v, label]) => h('button', {
       class: 'chip' + (rankBy === v ? ' on' : ''), type: 'button', 'aria-pressed': String(rankBy === v),
       onClick: () => { rankBy = v; render(); },
@@ -624,34 +643,52 @@ function rankedOrValue(o: {
 // Shell — topbar, tabs, footer
 // ---------------------------------------------------------------------------
 
-type TabId = 'overview' | 'explore' | 'compare' | 'roles' | 'posts' | 'data';
+type TabId = 'overview' | 'explore' | 'move' | 'compare' | 'roles' | 'posts' | 'data';
 
 const TABS: [TabId, string][] = [
-  ['overview', 'Overview'], ['explore', 'Explore'], ['compare', 'Compare'],
-  ['roles', 'Similar roles'], ['posts', 'Posts'], ['data', 'Data & method'],
+  ['overview', 'Overview'], ['explore', 'Studio'], ['move', 'Next move'],
+  ['roles', 'Similar roles'], ['compare', 'Compare'], ['posts', 'Posts'], ['data', 'Data & method'],
 ];
 
 const isTab = (t: string): t is TabId => TABS.some(([id]) => id === t);
 
+/** Rooms that draw their own full-width page and their own title. */
+const FULL_WIDTH: TabId[] = ['overview', 'explore', 'move'];
+
+/** The site's bar for a page that is not Svelte. The look is static-bar.css, an
+ *  unchanged copy of SR-Main's; a change to it is a new copy, not an edit. */
 function topbar(): HTMLElement {
-  return h('header', { class: 'topbar' }, [
-    h('div', { class: 'wrap' }, [
-      h('div', { class: 'topbar-inner' }, [
-        h('a', { class: 'brand', href: 'https://strangeramblings.com/projects' }, ['scs pay']),
-        h('h1', { class: 'title' }, ['Senior Civil Service pay']),
-        h('div', { class: 'spacer' }),
-        h('span', { class: 'topbar-meta' }, [`${facts.orgs} organisations · ${facts.posts} posts · ${facts.yearFrom}–${facts.dateTo}`]),
-        h('div', { class: 'seg', role: 'group', 'aria-label': 'Population' }, [
-          h('button', { class: state.tierB ? '' : 'on', type: 'button', 'aria-pressed': String(!state.tierB), onClick: () => update({ tierB: false }) }, ['SCS']),
-          h('button', {
-            class: state.tierB ? 'on' : '', type: 'button', 'aria-pressed': String(state.tierB),
-            title: 'Add the wider senior public sector (Tier B). Always shown separately, never summed into an SCS figure.',
-            onClick: () => update({ tierB: true }),
-          }, ['+ Wider sector']),
-        ]),
-        h('button', { class: 'share-btn', type: 'button', onClick: copyLink }, ['Copy link']),
-      ]),
-    ]),
+  const home = h('a', { class: 'srbar-home', href: '/', 'aria-label': 'Home', title: 'Home', html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="roof" d="M12 2 23 12H1z"/><path class="walls" d="M4 13h16v9h-5.5v-5.5h-5V22H4z"/></svg>' });
+  return h('div', { class: 'srbar two' }, [
+    home,
+    h('a', { class: 'srbar-back', href: '/projects', title: 'Back to Projects' }, [h('span', { 'aria-hidden': 'true' }, ['←']), h('span', { class: 'word' }, ['Projects'])]),
+    h('button', { class: 'srbar-name', type: 'button', onClick: () => go('overview') }, [h('span', {}, ['SCS pay'])]),
+    tabsNav(),
+    h('span', { class: 'srbar-gap' }),
+    h('div', { class: 'srbar-tools' }, [h('button', { class: 'srbar-tool', type: 'button', onClick: copyLink }, ['Copy link'])]),
+  ]);
+}
+
+const ROOM: Partial<Record<TabId, [string, string, string]>> = {
+  roles: ['Similar roles', 'Describe a job. Every post that does it, wherever it sits, and what it pays.', 'olive'],
+  compare: ['Compare', 'Organisations and professions side by side, and the civil service against everyone else.', 'orange'],
+  posts: ['Posts', 'Every published post, one line each, with its pay history.', 'ink'],
+  data: ['Data & method', 'What is in here, how it was read, and what it cannot tell you.', 'pale'],
+};
+
+function populationSeg(): HTMLElement {
+  return h('div', { class: 'opts', role: 'group', 'aria-label': 'Population' }, [
+    h('button', { class: 'opt', type: 'button', 'aria-pressed': String(!state.tierB), onClick: () => update({ tierB: false }) }, ['Senior civil service']),
+    h('button', { class: 'opt', type: 'button', 'aria-pressed': String(state.tierB), onClick: () => update({ tierB: true }) }, ['With the wider sector']),
+  ]);
+}
+
+/** The title band of an ordinary room: words on a ground, then paper. */
+function roomHead(tab: TabId): HTMLElement {
+  const [title, line, ground] = ROOM[tab] ?? [TABS.find(([id]) => id === tab)![1], '', 'olive'];
+  return h('header', { class: 'room-head', 'data-ground': ground }, [
+    h('h1', {}, [title]),
+    h('div', { class: 'room-side' }, [h('p', {}, [line]), populationSeg()]),
   ]);
 }
 
@@ -704,7 +741,7 @@ function filterChips(): HTMLElement | null {
 function tabsNav(): HTMLElement {
   const cur = isTab(state.tab) ? state.tab : 'overview';
   const tabs = TABS.map(([id, label], i) => h('button', {
-    class: 'tab' + (cur === id ? ' active' : ''),
+    class: 'srbar-cell tab' + (cur === id ? ' active' : ''),
     type: 'button', role: 'tab', id: `tab-${id}`,
     'aria-selected': String(cur === id), 'aria-controls': 'tab-panel',
     tabindex: cur === id ? '0' : '-1',
@@ -719,7 +756,7 @@ function tabsNav(): HTMLElement {
       requestAnimationFrame(() => document.getElementById(`tab-${TABS[to][0]}`)?.focus());
     },
   }, [label]));
-  return h('nav', { class: 'tabs', role: 'tablist', 'aria-label': 'Views' }, [h('div', { class: 'wrap' }, tabs)]);
+  return h('div', { class: 'srbar-cells', role: 'tablist', 'aria-label': 'Rooms' }, tabs);
 }
 
 function footer(): HTMLElement {
@@ -735,12 +772,12 @@ function footer(): HTMLElement {
   ]);
 }
 
-/** One explorer state behind a chart card: "open this in Explore". */
+/** One studio state behind a chart card. */
 function exploreButton(to: Partial<AppState>): HTMLElement {
   return h('button', {
     class: 'chip', type: 'button',
     onClick: () => { hiddenSeries.clear(); update({ ...to, tab: 'explore' }); window.scrollTo({ top: 0 }); },
-  }, ['Explore →']);
+  }, ['Open in the studio']);
 }
 
 /** A figure renderer written for the old study still takes a figure record;
@@ -1080,10 +1117,7 @@ function figPayLadder(fig: StudyFigure, sub: string): HTMLElement {
   const res = series(ds, filter, 'medianPay', 'grade');
   const isRanked = (label: string) => /^SCS[1-4]\b/.test(label);
   const ladder = ds.meta.grades.filter(isRanked).slice().reverse();   // junior first: the ramp direction
-  const colorOf = (label: string) => {
-    const at = ladder.indexOf(label);
-    return at < 0 ? OTHER_COLOR : ordinalColor(at, ladder.length);
-  };
+  const colorOf = (label: string) => gradeColor(label) ?? OTHER_COLOR;
   const rungs = ladder
     .map((label) => ({ label, g: res.groups.find((x) => x.label === label) }))
     .filter((r): r is { label: string; g: SeriesGroup } => !!r.g)
@@ -1900,62 +1934,156 @@ const dimensionLabel = (d: Dimension): string => (({
 } as Record<string, string>)[d] ?? d);
 
 // ---------------------------------------------------------------------------
-// Explore — one chart, every control above it
+// Studio — a stage and a panel
 //
-// Toolbar, then the readout, then the chart at full width, then the limits.
-// The old instrument was a fixed-height surface with absolutely positioned
-// lever and readout panels that squeezed the chart to under half the width and
-// hid two of five levers below a scroll. Everything is in normal flow now.
+// The stage is a poster: a ground, one figure, a sentence that says what the
+// figure is, and the chart. The panel holds every setting, in the order a
+// question is asked: start from, what, split by, who, how, look. A single
+// series is drawn straight on the ground in its mark colour. Two or more go on
+// a sheet of paper, because the four series colours are only checked there.
 // ---------------------------------------------------------------------------
 
+const BLANK: Partial<AppState> = {
+  dimension: 'none', depts: [], profs: [], grades: [], ddat: 0, policy: 0, realTerms: false,
+  tierB: false, basis: 'raw', disclosure: 'all', grain: BASELINE.grain, fam: '',
+};
+
 function viewExplore(): HTMLElement {
+  const stage = h('div', { class: 'stage', 'data-ground': state.ground });
+  const root = h('section', { class: 'studio', 'aria-label': 'Studio' }, [stage, studioPanel()]);
   const fam = state.fam ? JOB_FAMILIES.find((f) => f.id === state.fam) : null;
-  if (fam) return viewExploreFamily(fam);
+  if (fam) { familyStage(stage, fam); return root; }
   const filter = toFilter();
   const res = sliceResult(series(ds, filter, state.measure, state.dimension), filter.periodRange);
   const disp = buildDisplay(res, filter, state.dimension, state.measure);
-  const root = h('section', { class: 'ex', 'aria-label': 'Explore' });
-  root.append(toolbar(), ...exploreBody(res, disp));
+  const total = state.dimension === 'none' ? res : sliceResult(series(ds, filter, state.measure, 'none'), filter.periodRange);
+  fillStage(stage, res, disp, total);
   return root;
 }
 
-/** Readout, chart and limits for one result — shared by the cube view and the
- *  job-family view, which differ only in where the numbers come from. */
-function exploreBody(res: SeriesResult, disp: Display, totalRes?: SeriesResult): HTMLElement[] {
+const kBand = (lo: number | null | undefined, hi: number | null | undefined): string => {
+  if (lo == null || hi == null) return '—';
+  // A pay bill runs to hundreds of millions; pay itself never reaches one.
+  const big = lo >= 1e6, of = (v: number) => (big ? `£${v >= 1e8 ? Math.round(v / 1e6) : (v / 1e6).toFixed(1)}m` : `£${Math.round(v / 1000)}k`);
+  const a = of(lo), b = of(hi);
+  return a === b ? a : `${a}–${b}`;
+};
+
+/** Who the stage is about, in words: "digital, data and technology directors at DWP". */
+function whoWords(): string {
+  const RANK: [RegExp, string][] = [[/^SCS1/, 'deputy directors'], [/^SCS2/, 'directors'], [/^SCS3/, 'directors general'], [/^SCS4/, 'permanent secretaries']];
+  const names = state.grades.map((i) => ds.meta.grades[i]).filter(Boolean).map((g) => RANK.find(([re]) => re.test(g))?.[1] ?? g);
+  const people = names.length ? names.join(' and ') : state.tierB ? 'senior public officials' : 'senior civil servants';
+  const fam = state.fam ? JOB_FAMILIES.find((f) => f.id === state.fam) : null;
+  const kind = fam ? `${fam.label.toLowerCase()} ` : state.ddat === 1 ? 'digital, data and technology ' : state.policy === 1 ? 'policy ' : '';
+  const profs = state.profs.map((i) => ds.meta.profs[i]).filter(Boolean);
+  const orgs = state.depts.map((i) => ds.meta.orgs[i]?.id).filter(Boolean);
+  const list = (a: string[], noun: string) => (a.length > 3 ? `${a.length} ${noun}` : a.join(' and '));
+  return `${kind}${people}${profs.length ? ` in ${list(profs, 'professions')}` : ''}${orgs.length ? ` at ${list(orgs, 'organisations')}` : ''}`;
+}
+
+/** The figure and its sentence. Always the whole selection, never the largest group. */
+/** The first period solid enough to compare with: the chart does not draw a band
+ *  that rests on fewer than nFloor posts, so no sentence may lean on one. */
+function firstSolidIdx(res: SeriesResult): number {
+  const g = res.groups[0], fi = firstPopulatedIdx(res);
+  if (!g || fi < 0 || !isBandedMeasure(res.notes.measure)) return fi;
+  for (let i = fi; i < res.periods.length; i++) if (g.lo[i] != null && (g.n[i] ?? 0) >= res.notes.nFloor) return i;
+  return -1;
+}
+
+/** With a split on, the ends of it: which group is highest and which lowest.
+ *  Some departments file the whole pay range as the band. That has a very low
+ *  edge and says nothing about pay, so a band over £20,000 wide is left out. */
+function splitWords(res: SeriesResult, li: number, say: (g: SeriesGroup, i: number) => string): string {
+  const banded = isBandedMeasure(res.notes.measure);
+  const at = (g: SeriesGroup) => (banded ? g.lo[li] : g.values[li]);
+  const solid = res.groups.filter((g) => at(g) != null && !/^(other$|other \/|not stated)/i.test(g.label) && (g.n[li] ?? 0) >= res.notes.nFloor
+    && (!banded || (g.hi[li] ?? 0) - (g.lo[li] ?? 0) <= 20_000))
+    .sort((a, b) => (at(b) as number) - (at(a) as number));
+  if (solid.length < 2) return '';
+  const top = solid[0], low = solid[solid.length - 1];
+  if (at(top) === at(low)) return ` ${top.label} and ${low.label} are level.`;
+  return ` Highest is ${top.label}, at ${say(top, li)}. Lowest is ${low.label}, at ${say(low, li)}.`;
+}
+
+function stageWords(res: SeriesResult, split: SeriesResult): { figure: string; line: string; at: string } {
+  const g = res.groups[0], li = lastPopulatedIdx(res), fi = firstSolidIdx(res);
+  if (!g || li < 0) return { figure: '—', line: `Nothing was filed for ${whoWords()} with these settings.`, at: '' };
+  const m = res.notes.measure, banded = isBandedMeasure(m), at = res.periods[li], who = whoWords();
+  const say = (x: SeriesGroup, i: number) => (banded ? kBand(x.lo[i], x.hi[i]) : measureFormat(m)(x.values[i] ?? null));
+  const thin = banded && (g.n[li] ?? 0) < res.notes.nFloor ? ` That rests on ${num(g.n[li] ?? 0)} posts, too few to trust.` : '';
+  const was = thin || (state.dimension !== 'none' && splitWords(split, split.periods.indexOf(at), say))
+    || (fi >= 0 && fi < li ? ` In ${res.periods[fi]} it was ${say(g, fi)}${g.orgsFiled[fi] < g.orgsFiled[li] / 2 ? `, but only ${num(g.orgsFiled[fi])} ${g.orgsFiled[fi] === 1 ? 'body' : 'bodies'} had filed, against ${num(g.orgsFiled[li])} now` : ''}.` : '');
+  const says = ({
+    medianPay: `is the middle pay band for ${who} in ${at}.`,
+    p75: `is the pay band a quarter of ${who} reach in ${at}.`,
+    p25: `is the pay band three quarters of ${who} reach in ${at}.`,
+    paybill: `a year is the base pay of the ${num(g.n[li] ?? 0)} posts that publish it, in ${at}. The other ${num(Math.max(0, (g.headcount[li] ?? 0) - (g.n[li] ?? 0)))} are not in it.`,
+    headcount: `posts were filed for ${who} in ${at}.`,
+    disclosureRate: `of posts for ${who} say what they pay in ${at}.`,
+  } as Record<string, string>)[m] ?? `${measureLabel(m).toLowerCase()} for ${who} in ${at}.`;
+  return { figure: say(g, li), line: says + was, at };
+}
+
+/** Stage height left for the chart, so figure, chart and notes meet the fold together. */
+const chartHeight = (): number => (window.innerWidth < 980 ? 320 : Math.max(300, Math.min(620, window.innerHeight - 470)));
+
+function fillStage(stage: HTMLElement, res: SeriesResult, disp: Display, totalRes: SeriesResult): void {
   const measure = res.notes.measure;
   const banded = isBandedMeasure(measure);
   const fmt = measureFormat(measure);
   const li = lastPopulatedIdx(res);
-  const root = h('div', { style: { display: 'contents' } });
-  root.append(readoutHud(res, disp, banded, fmt, totalRes));
+  const words = stageWords(totalRes, res);
+  const single = disp.all.length === 1;
+  const label = `${measureLabel(measure)}${state.dimension === 'none' ? '' : ` by ${dimensionLabel(state.dimension).toLowerCase()}`}`;
+  const how = `${measureUnit(measure)} · ${state.realTerms ? `${facts.yearTo} prices` : 'cash'} · ${basisLabel(state.basis).toLowerCase()}`;
 
   const host = h('div', { class: 'chart-host' });
   const tableSlot = h('div', { class: 'hidden' }, [banded ? bandTable(res, disp.all, fmt) : pointTable(res, disp.all, fmt)]);
+  const plate = h('div', { class: single ? 'stage-chart' : 'stage-chart plate' }, [host, tableSlot]);
   const toggle = h('button', {
-    class: 'chip', type: 'button', 'aria-pressed': 'false',
+    class: 'pbtn', type: 'button', 'aria-pressed': 'false',
     onClick: () => {
       const showTable = tableSlot.classList.contains('hidden');
       tableSlot.classList.toggle('hidden', !showTable);
       host.classList.toggle('hidden', showTable);
-      toggle.textContent = showTable ? 'Chart' : 'Table';
+      plate.classList.toggle('plate', showTable || !single);
+      toggle.textContent = showTable ? 'Show the chart' : 'Show the table';
       toggle.setAttribute('aria-pressed', String(showTable));
     },
-  }, ['Table']);
-  const title = `${measureLabel(measure)} by ${dimensionLabel(state.dimension).toLowerCase()}`;
-  const stage = h('div', { class: 'card ex-stage' }, [
-    h('div', { class: 'card-head' }, [
-      append(h('div', {}), [
-        h('h3', {}, [title]),
-        h('div', { class: 'card-sub' }, [
-          `${measureUnit(measure)} · ${state.realTerms ? `${facts.yearTo} prices` : 'cash'} · ${basisLabel(state.basis).toLowerCase()}`
-          + (banded && state.dimension !== 'none' ? ' · lines are the lower edge of each band; the table has both' : ''),
-        ]),
-      ]),
-      h('div', { class: 'card-tools' }, [toggle]),
+  }, ['Show the table']);
+  const legendItems = disp.drawn.map((x) => ({ key: x.key, label: x.label, color: x.color }));
+  const note = banded && state.dimension !== 'none' ? 'Lines are the lower edge of each band. The table has both edges.' : '';
+
+  const save = h('button', {
+    class: 'pbtn', type: 'button',
+    onClick: async () => {
+      save.setAttribute('disabled', '');
+      try {
+        const blob = await posterBlob({
+          stage, svg: host.querySelector('svg'), plate: !single, label: `${label} · ${how}`, figure: words.figure, line: words.line, note,
+          source: `Source: gov.uk organograms to ${facts.dateTo}, Open Government Licence v3.0`,
+          legend: legendItems.filter((x) => !hiddenSeries.has(x.key)),
+        });
+        download(blob, `scs-pay-${measure}-${state.dimension}.png`);
+      } catch (err) { toast(`The picture could not be made: ${String(err)}`); }
+      save.removeAttribute('disabled');
+    },
+  }, ['Save as a picture']);
+  const keep = h('button', {
+    class: 'pbtn', type: 'button',
+    onClick: () => { keepView({ hash: encodeState({ ...state, tab: 'explore' }), figure: words.figure, line: words.line, ground: state.ground }); toast('Kept in this browser'); render(); },
+  }, ['Keep this view']);
+
+  append(stage, [
+    h('div', { class: 'stage-top' }, [h('span', { class: 'plabel' }, [label]), h('span', { class: 'plabel' }, [how])]),
+    h('div', { class: 'stage-words' }, [
+      h('p', { class: 'stage-fig' }, [words.figure]),
+      h('h1', { class: 'stage-line' }, [words.line]),
     ]),
-    host, tableSlot,
+    plate,
   ]);
-  root.append(stage);
 
   const nothingDrawable = banded && disp.drawn.every((x) => x.values.every((v) => v == null));
   if (li < 0 || nothingDrawable) {
@@ -1963,48 +2091,53 @@ function exploreBody(res: SeriesResult, disp: Display, totalRes?: SeriesResult):
       h('div', { class: 'label' }, ['Nothing to draw with these settings']),
       h('p', { class: 'rank-note' }, [
         nothingDrawable && li >= 0
-          ? `No group has ${res.notes.nFloor} or more posts with published pay in any period, so there is no trend to draw. The table has every band; posts and disclosure rate can still be charted.`
+          ? `No group has ${res.notes.nFloor} or more posts with published pay in any period, so there is no trend to draw. The table has every band; posts and pay published can still be charted.`
           : res.notes.caveats[0] ?? 'No organisation in scope filed anything in the selected periods.',
         state.basis === 'constant-scope'
-          ? ' Constant scope keeps only bodies that filed in every period: use yearly periods, fewer bodies, or "As published".'
+          ? ' Same bodies throughout keeps only bodies that filed in every period: use yearly periods, fewer bodies, or "As published".'
           : ' Widen the scope or clear a filter.',
       ]),
     ]));
-  } else if (banded && disp.all.length === 1) {
+  } else if (banded && single) {
     // A point resting on too few published bands is not drawn, in the
     // channel as on the lines.
     const g = disp.all[0];
-    const keep = (i: number) => (g.n[i] ?? 0) >= res.notes.nFloor;
+    const keepAt = (i: number) => (g.n[i] ?? 0) >= res.notes.nFloor;
     fanChart(host, {
-      labels: res.periods, lo: g.lo.map((v, i) => (keep(i) ? v : null)), mid: new Array(res.periods.length).fill(null), hi: g.hi.map((v, i) => (keep(i) ? v : null)),
-      color: colorFor(0), yFormat: fmt, height: 420,
+      labels: res.periods, lo: g.lo.map((v, i) => (keepAt(i) ? v : null)), mid: new Array(res.periods.length).fill(null), hi: g.hi.map((v, i) => (keepAt(i) ? v : null)),
+      color: colorFor(0), yFormat: fmt, height: chartHeight(),
       title: `${measureLabel(measure)} over time, as bounds`,
       desc: 'The channel runs from the lower to the upper edge of the published band.',
     });
   } else {
     const nAtLatest = disp.all.reduce((a, g) => a + (g.n[li] ?? 0), 0);
     lineChart(host, {
-      labels: res.periods, series: disp.drawn, yFormat: fmt, yZero: !banded, height: 420,
-      hiddenKeys: hiddenSeries, sampleSize: nAtLatest, nFloor: res.notes.nFloor, title,
-      desc: banded ? 'Each line is the lower edge of that group\'s band; the table carries both edges.' : `${disp.drawn.map((s) => s.label).join(', ')}.`,
+      labels: res.periods, series: disp.drawn, yFormat: fmt, yZero: !banded, height: chartHeight(),
+      hiddenKeys: hiddenSeries, sampleSize: nAtLatest, nFloor: res.notes.nFloor, title: label,
+      desc: banded ? 'Each line is the lower edge of that group\'s band; the table carries both edges.' : `${disp.drawn.map((x) => x.label).join(', ')}.`,
     });
   }
-  stage.append(legend(disp.drawn.map((s) => ({ key: s.key, label: s.label, color: s.color })), {
-    hidden: hiddenSeries,
-    onToggle: (key, off) => { if (off) hiddenSeries.add(key); else hiddenSeries.delete(key); render(); },
-  }));
-  const rank = rankControl(disp);
-  if (rank) stage.append(rank);
-  if (disp.thinPoints) {
-    stage.append(h('div', { class: 'rank-note' }, [
-      `${num(disp.thinPoints)} point${disp.thinPoints === 1 ? '' : 's'} rest on fewer than ${res.notes.nFloor} published bands and are not drawn; they are in the table.`,
-    ]));
+  if (!single) {
+    plate.append(legend(legendItems, {
+      hidden: hiddenSeries,
+      onToggle: (key, off) => { if (off) hiddenSeries.add(key); else hiddenSeries.delete(key); render(); },
+    }));
+    const rank = rankControl(disp);
+    if (rank) plate.append(rank);
   }
-  if (disp.omitted.length) stage.append(h('div', { class: 'rank-note' }, [`Not drawn, in the table: ${disp.omitted.join(', ')}.`]));
+  const small = [
+    note,
+    disp.thinPoints ? `${num(disp.thinPoints)} point${disp.thinPoints === 1 ? '' : 's'} rest on fewer than ${res.notes.nFloor} published bands and are not drawn; they are in the table.` : '',
+    disp.omitted.length ? `Not drawn, in the table: ${disp.omitted.join(', ')}.` : '',
+  ].filter(Boolean);
+  if (small.length) plate.append(h('p', { class: 'rank-note' }, [small.join(' ')]));
 
   const lim = limitsStrip(res, disp, li);
-  root.append(lim.strip, lim.notes);
-  return [root];
+  append(stage, [
+    h('div', { class: 'stage-acts' }, [save, keep, toggle]),
+    readoutHud(totalRes, banded, fmt),
+    lim.strip, lim.notes,
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -2111,17 +2244,15 @@ function familyResult(rows: PostRow[], fam: JobFamily, measure: RowMeasure, dime
   };
 }
 
-function viewExploreFamily(fam: JobFamily): HTMLElement {
-  const root = h('section', { class: 'ex', 'aria-label': 'Explore' });
-  root.append(toolbar());
+function familyStage(stage: HTMLElement, fam: JobFamily): void {
   const status = h('div', { class: 'beat-status' });
-  root.append(status);
+  stage.append(status);
   if (!(ROW_MEASURES as string[]).includes(state.measure)) {
-    status.append(h('span', {}, [
-      `${measureLabel(state.measure)} is not available for a job family, because it needs the whole-corpus cubes. `
-      + 'Choose median, a quartile, posts or disclosure rate, or clear the job family.',
-    ]));
-    return root;
+    append(stage, [
+      h('h1', { class: 'stage-line' }, [`${measureLabel(state.measure)} is not available for a job family.`]),
+      h('p', { class: 'rank-note' }, ['It needs totals that are not kept by job title. Choose the middle band, a quartile, posts or pay published, or clear the job family.']),
+    ]);
+    return;
   }
   const measure = state.measure as RowMeasure;
   const token = renderToken;
@@ -2130,90 +2261,131 @@ function viewExploreFamily(fam: JobFamily): HTMLElement {
     const filter = toFilter({ constantScope: false });
     const res = familyResult(rows, fam, measure, state.dimension);
     const total = state.dimension === 'none' ? res : familyResult(rows, fam, measure, 'none');
-    const disp = buildDisplay(res, filter, state.dimension, measure, false);
-    root.append(...exploreBody(res, disp, total));
+    fillStage(stage, res, buildDisplay(res, filter, state.dimension, measure, false), total);
   }).catch((err) => {
     if (token === renderToken) clear(status).append(h('span', {}, [`Could not load the post records: ${String(err)}`]));
   });
-  return root;
 }
 
-const MEASURES: [Measure, string][] = [
-  ['medianPay', 'Median pay band'], ['p75', 'Upper quartile'], ['p25', 'Lower quartile'],
-  ['paybill', 'Pay bill'], ['headcount', 'Posts'], ['disclosureRate', 'Disclosure rate'],
+const MEASURES: [Measure, string, string][] = [
+  ['medianPay', 'Middle pay band', 'The post in the middle, of those that publish pay.'],
+  ['p75', 'Upper quartile', 'A quarter are paid this or more.'],
+  ['p25', 'Lower quartile', 'A quarter are paid this or less.'],
+  ['headcount', 'Posts', 'How many posts were filed.'],
+  ['disclosureRate', 'Pay published', 'The share of posts that say what they pay.'],
+  ['paybill', 'Published pay bill', 'Base pay added up, for the posts that publish it.'],
 ];
 const DIMENSIONS: [Dimension, string][] = [
-  ['none', 'Nothing (total)'], ['grade', 'Grade'], ['department', 'Organisation'], ['profession', 'Profession'],
-  ['ddatPolicy', 'DDaT vs policy'], ['family', 'Department family'],
+  ['none', 'Nothing'], ['grade', 'Grade'], ['department', 'Organisation'], ['profession', 'Profession'],
+  ['ddatPolicy', 'Digital against policy'], ['family', 'Department family'],
 ];
-const BASES: [Basis, string][] = [['raw', 'As published'], ['reweighted', 'Grade-reweighted'], ['constant-scope', 'Constant scope']];
+const BASES: [Basis, string, string][] = [
+  ['raw', 'As published', 'The bands exactly as filed.'],
+  ['reweighted', 'Grade-reweighted', 'Corrects for junior posts hiding their pay more often.'],
+  ['constant-scope', 'Same bodies throughout', 'Only bodies that filed in every period.'],
+];
+const GROUND_NAME: Record<Ground, string> = { ink: 'Night', cream: 'Cream', orange: 'Orange', petrol: 'Petrol', pale: 'Pale blue', olive: 'Olive', sky: 'Deep sky' };
 
-function toolbar(): HTMLElement {
-  const bar = h('div', { class: 'ex-toolbar' });
-  const field = (label: string, control: HTMLElement) => h('div', { class: 'ex-field' }, [h('span', { class: 'metric-label' }, [label]), control]);
-  const select = <T extends string>(label: string, opts: [T, string][], cur: T, on: (v: T) => void) => {
-    const s = h('select', { class: 'beat-field', 'aria-label': label }) as HTMLSelectElement;
-    for (const [v, l] of opts) s.append(new Option(l, v, v === cur, v === cur));
-    s.addEventListener('change', () => on(s.value as T));
-    return field(label, s);
-  };
-  const GRAINS: [Grain, string][] = [['year', GRAIN_LABEL.year], ['half', GRAIN_LABEL.half], ['quarter', GRAIN_LABEL.quarter], ['date', GRAIN_LABEL.date]];
-  bar.append(
-    select('Job family', [['', 'All roles'], ...JOB_FAMILIES.map((f) => [f.id, f.label] as [string, string])], state.fam, (v) => { hiddenSeries.clear(); update({ fam: v }); }),
-    select('Measure', MEASURES, state.measure, (m) => update({ measure: m })),
-    select('Break down by', DIMENSIONS, state.dimension, (d) => { hiddenSeries.clear(); update({ dimension: d }); }),
-    select('Money', [['cash', 'Cash'], ['real', `${facts.yearTo} prices (CPIH)`]] as ['cash' | 'real', string][], state.realTerms ? 'real' : 'cash', (v) => update({ realTerms: v === 'real' })),
-    select('Basis', BASES, state.basis, (b) => update({ basis: b })),
-    select('Periods', GRAINS, state.grain, (g) => update({ grain: g })),
-  );
+const gradeIdx = (re: RegExp): number[] => ds.meta.grades.map((g, i) => (re.test(g) ? i : -1)).filter((i) => i >= 0);
 
-  const scopeBtns = h('div', { class: 'seg' }, ([
-    ['orgs', `Organisations${state.depts.length ? ` · ${state.depts.length}` : ''}`],
-    ['profs', `Professions${state.profs.length ? ` · ${state.profs.length}` : ''}`],
-    ['grades', `Grades${state.grades.length ? ` · ${state.grades.length}` : ''}`],
-  ] as [typeof scopePanel, string][]).map(([id, label]) => h('button', {
-    class: scopePanel === id ? 'on' : '', type: 'button', 'aria-expanded': String(scopePanel === id),
-    onClick: () => { scopePanel = scopePanel === id ? null : id; render(); },
-  }, [label])));
-  const roleBtns = h('div', { class: 'seg' }, [
-    h('button', { class: state.ddat === 1 ? 'on' : '', type: 'button', 'aria-pressed': String(state.ddat === 1), onClick: () => update({ ddat: state.ddat === 1 ? 0 : 1, policy: 0 }) }, ['DDaT only']),
-    h('button', { class: state.policy === 1 ? 'on' : '', type: 'button', 'aria-pressed': String(state.policy === 1), onClick: () => update({ policy: state.policy === 1 ? 0 : 1, ddat: 0 }) }, ['Policy only']),
-  ]);
-  bar.append(field('Filter', scopeBtns), field('Role type', roleBtns));
-
-  const wrap = h('div', {}, [bar]);
-  if (scopePanel === 'orgs') {
-    wrap.append(chipList(
-      ds.meta.orgs.filter((o) => state.tierB || o.tier === 'A').map((o) => ({ i: ds.orgIdx.get(o.id)!, label: o.id, title: o.name })),
-      state.depts, (i) => update({ depts: toggleIn(state.depts, i) }), () => update({ depts: [] }), true,
-    ));
-  } else if (scopePanel === 'profs') {
-    wrap.append(chipList(ds.meta.profs.map((p, i) => ({ i, label: p, title: p })),
-      state.profs, (i) => update({ profs: toggleIn(state.profs, i) }), () => update({ profs: [] })));
-  } else if (scopePanel === 'grades') {
-    wrap.append(chipList(ds.meta.grades.map((g, i) => ({ i, label: g, title: g })),
-      state.grades, (i) => update({ grades: toggleIn(state.grades, i) }), () => update({ grades: [] })));
-  }
-  return wrap;
+/** Questions worth starting from. Each one sets the whole panel. */
+function presets(): { label: string; to: Partial<AppState> }[] {
+  return [
+    { label: 'What digital directors are paid', to: { measure: 'medianPay', ddat: 1, grades: gradeIdx(/^SCS2/), ground: 'petrol' } },
+    { label: 'Digital against policy', to: { measure: 'medianPay', dimension: 'ddatPolicy', ground: 'sky' } },
+    { label: 'Pay at each grade', to: { measure: 'medianPay', dimension: 'grade', ground: 'olive' } },
+    { label: 'What pay is worth after inflation', to: { measure: 'medianPay', realTerms: true, ground: 'orange' } },
+    { label: 'Who publishes their pay', to: { measure: 'disclosureRate', dimension: 'department', ground: 'ink' } },
+    { label: 'The pay that is published, added up', to: { measure: 'paybill', ground: 'pale' } },
+  ];
 }
 
-function readoutHud(res: SeriesResult, disp: Display, banded: boolean, fmt: (n: number | null) => string, totalOverride?: SeriesResult): HTMLElement {
-  const total = disp.all.length === 1 ? disp.all[0] : null;
-  // The headline figure is the whole selection, not the largest group.
-  const totalFilter = toFilter();
-  const totalRes = totalOverride ?? (state.dimension === 'none' ? res : null) ?? sliceResult(series(ds, totalFilter, state.measure, 'none'), totalFilter.periodRange);
-  const g = totalRes.groups[0];
-  const tli = lastPopulatedIdx(totalRes), tfi = firstPopulatedIdx(totalRes);
+const sameView = (to: Partial<AppState>): boolean => {
+  const want = { ...BLANK, ...to } as Record<string, unknown>, have = state as unknown as Record<string, unknown>;
+  return Object.keys(want).every((key) => JSON.stringify(want[key]) === JSON.stringify(have[key]));
+};
 
-  const headline = g
-    ? banded ? band(g.lo[tli], g.hi[tli], fmt) : fmt(g.values[tli] ?? null)
-    : '—';
-  const change = g
+function studioPanel(): HTMLElement {
+  const set = (to: Partial<AppState>) => { hiddenSeries.clear(); update(to); };
+  const opt = (k: string, label: string, on: boolean, act: () => void, hint?: string, title?: string) => h('button', {
+    class: `opt${hint ? ' opt-wide' : ''}`, type: 'button', 'aria-pressed': String(on), 'data-k': k, title, onClick: act,
+  }, hint ? [h('b', {}, [label]), h('span', {}, [hint])] : [label]);
+  const group = (id: string, name: string, value: string, body: (Node | null)[]) => {
+    const d = h('details', { class: 'pgroup', open: openGroups.has(id) }, [
+      h('summary', { 'data-k': `g-${id}` }, [h('span', { class: 'pg-name' }, [name]), h('span', { class: 'pg-value' }, [value])]),
+      append(h('div', { class: 'pg-body' }), body),
+    ]);
+    d.addEventListener('toggle', () => { if (d.open) openGroups.add(id); else openGroups.delete(id); });
+    return d;
+  };
+  const opts = (kids: HTMLElement[], cls = '') => h('div', { class: `opts ${cls}` }, kids);
+  const sub = (t: string) => h('p', { class: 'pg-sub' }, [t]);
+
+  const start = presets(), current = start.find((p) => sameView(p.to));
+  const kept = keptViews();
+  const count = [state.depts, state.profs, state.grades].reduce((a, b) => a + b.length, 0) + (state.ddat ? 1 : 0) + (state.policy ? 1 : 0) + (state.fam ? 1 : 0) + (state.tierB ? 1 : 0);
+  const fam = JOB_FAMILIES.find((f) => f.id === state.fam);
+  const GRAINS: Grain[] = ['year', 'half', 'quarter', 'date'];
+
+  return h('aside', { class: 'panel', 'aria-label': 'Settings' }, [
+    ...(kept.length ? [group('kept', 'Kept', `${kept.length}`, [
+      h('div', { class: 'tray' }, kept.map((v) => h('div', { class: 'kept', 'data-ground': v.ground }, [
+        h('button', { class: 'kept-open', type: 'button', onClick: () => { const to = decodeState(v.hash); if (to) set({ ...to, tab: 'explore' }); } }, [h('b', {}, [v.figure]), h('span', {}, [v.line])]),
+        h('button', { class: 'kept-x', type: 'button', 'aria-label': `Remove: ${v.line}`, onClick: () => { dropView(v.hash); render(); } }, ['×']),
+      ]))),
+    ])] : []),
+    group('start', 'Start from', current?.label ?? 'Your own', [opts(start.map((p, i) => opt(`start-${i}`, p.label, p === current, () => set({ ...BLANK, ...p.to }))), 'opts-col')]),
+    group('what', 'Show', MEASURES.find(([m]) => m === state.measure)?.[1] ?? measureLabel(state.measure), [
+      opts(MEASURES.map(([m, l, hint]) => opt(`m-${m}`, l, state.measure === m, () => update({ measure: m }), hint)), 'opts-col'),
+    ]),
+    group('split', 'Split by', DIMENSIONS.find(([d]) => d === state.dimension)?.[1] ?? '', [
+      opts(DIMENSIONS.map(([d, l]) => opt(`d-${d}`, l, state.dimension === d, () => set({ dimension: d })))),
+    ]),
+    group('who', 'Who', count ? `${count} chosen` : 'Everyone', [
+      sub('Role'),
+      opts([
+        opt('r-all', 'Every role', !state.ddat && !state.policy, () => update({ ddat: 0, policy: 0 })),
+        opt('r-ddat', 'Digital, data and technology', state.ddat === 1, () => update({ ddat: 1, policy: 0 })),
+        opt('r-pol', 'Policy', state.policy === 1, () => update({ policy: 1, ddat: 0 })),
+      ]),
+      sub('Grade'),
+      opts(ds.meta.grades.map((g, i) => opt(`gr-${i}`, g, state.grades.includes(i), () => update({ grades: toggleIn(state.grades, i) })))),
+      sub('Population'), populationSeg(),
+      count ? h('button', { class: 'opt-clear', type: 'button', 'data-k': 'who-clear', onClick: () => update({ depts: [], profs: [], grades: [], ddat: 0, policy: 0, fam: '', tierB: false }) }, ['Back to everyone']) : null,
+    ]),
+    group('orgs', 'Organisations', state.depts.length ? `${state.depts.length} chosen` : 'All', [
+      opts(ds.meta.orgs.filter((o) => state.tierB || o.tier === 'A').map((o) => { const i = ds.orgIdx.get(o.id)!; return opt(`o-${i}`, o.id, state.depts.includes(i), () => update({ depts: toggleIn(state.depts, i) }), undefined, o.name); })),
+    ]),
+    group('profs', 'Professions', state.profs.length ? `${state.profs.length} chosen` : 'All', [
+      opts(ds.meta.profs.map((p, i) => opt(`p-${i}`, p, state.profs.includes(i), () => update({ profs: toggleIn(state.profs, i) })))),
+    ]),
+    group('fam', 'Job family', fam?.label ?? 'All', [
+      sub('Counted from job titles, so it loads every post first.'),
+      opts([opt('f-none', 'All', !state.fam, () => set({ fam: '' })), ...JOB_FAMILIES.map((f) => opt(`f-${f.id}`, f.label, state.fam === f.id, () => set({ fam: f.id })))], 'opts-col'),
+    ]),
+    group('how', 'How', `${state.realTerms ? `${facts.yearTo} prices` : 'Cash'} · ${GRAIN_LABEL[state.grain].toLowerCase()}`, [
+      sub('Money'),
+      opts([opt('c-cash', 'Cash', !state.realTerms, () => update({ realTerms: false })), opt('c-real', `${facts.yearTo} prices`, state.realTerms, () => update({ realTerms: true }))]),
+      sub('Basis'),
+      opts(BASES.map(([b, l, hint]) => opt(`b-${b}`, l, state.basis === b, () => update({ basis: b }), hint)), 'opts-col'),
+      sub('One point for each'),
+      opts(GRAINS.map((g) => opt(`t-${g}`, GRAIN_LABEL[g], state.grain === g, () => update({ grain: g })))),
+    ]),
+    group('look', 'Colour', GROUND_NAME[state.ground], [
+      h('div', { class: 'swatches' }, GROUNDS.map((g) => h('button', { class: 'swatch', type: 'button', 'data-ground': g, 'data-k': `l-${g}`, 'aria-pressed': String(state.ground === g), 'aria-label': GROUND_NAME[g], title: GROUND_NAME[g], onClick: () => update({ ground: g }) }))),
+    ]),
+  ]);
+}
+
+/** Beside the figure: how far it has moved, and how much of the population it rests on. */
+function readoutHud(totalRes: SeriesResult, banded: boolean, fmt: (n: number | null) => string): HTMLElement {
+  const g = totalRes.groups[0];
+  const tli = lastPopulatedIdx(totalRes), tfi = firstSolidIdx(totalRes);
+  const change = g && tfi >= 0
     ? banded
       ? pctBand(pctChange(g.lo[tfi], g.lo[tli]), pctChange(g.hi[tfi], g.hi[tli]))
       : pct(pctChange(g.values[tfi] ?? null, g.values[tli] ?? null))
     : '—';
-  const changeDir = g && !banded ? pctChange(g.values[tfi] ?? null, g.values[tli] ?? null) : g ? pctChange(g.lo[tfi], g.lo[tli]) : null;
 
   // A pay bill that "grew 1,586%" grew because one body filed in 2010 and
   // eleven file now. The percentage is arithmetically right and materially
@@ -2221,36 +2393,16 @@ function readoutHud(res: SeriesResult, disp: Display, banded: boolean, fmt: (n: 
   // the constant-scope basis is the lever that actually removes the effect.
   const filedFrom = g && tfi >= 0 ? (g.orgsFiled[tfi] ?? 0) : 0;
   const filedTo = g && tli >= 0 ? (g.orgsFiled[tli] ?? 0) : 0;
-  const changeNote = filedFrom > 0 && filedTo > 0 && filedFrom !== filedTo
-    ? `${num(filedFrom)} → ${num(filedTo)} bodies filing: membership moved, not only pay`
-    : null;
-
-  // The third tile never repeats the first. It carries the accent, because the
-  // disclosure rate is the argument this whole study makes.
-  const thirdIsDisclosure = state.measure !== 'disclosureRate';
-  const thirdLabel = thirdIsDisclosure ? 'Disclosure rate (latest)' : 'Senior posts (latest)';
-  const thirdValue = thirdIsDisclosure
-    ? share(g ? g.disclosureRate[tli] : null)
-    : num(g ? g.headcount[tli] : null);
-
-  const hud = h('div', { class: 'fs-hud fs-hud--readout' }, [
-    h('div', { class: 'fs-hud-head' }, [h('span', {}, ['Readout']), h('span', {}, [tli >= 0 ? totalRes.periods[tli] : '—'])]),
+  const tile = (label: string, value: string, note?: string) => append(h('div', {}), [
+    h('div', { class: 'plabel' }, [label]), h('b', {}, [value]), note ? h('p', {}, [note]) : null,
   ]);
-  const cells = h('div', { class: 'cellgrid fs-readout' });
-  const tile = (label: string, value: string, extra?: { delta?: number | null; accent?: boolean; note?: string | null }) => append(h('div', {}), [
-    h('div', { class: 'metric-label' }, [label]),
-    h('div', { class: 'metric-val' + (extra?.accent ? ' accent' : '') }, [value]),
-    extra?.delta != null ? h('div', { class: 'metric-delta ' + (extra.delta >= 0 ? 'up' : 'down') }, [extra.delta >= 0 ? 'rising' : 'falling']) : null,
-    extra?.note ? h('div', { class: 'fs-baseline' }, [extra.note]) : null,
+  const isRate = state.measure === 'disclosureRate';
+  return h('div', { class: 'stage-facts' }, [
+    tile(`Change since ${tfi >= 0 ? totalRes.periods[tfi] : '—'}`, change,
+      filedFrom > 0 && filedTo > 0 && filedFrom !== filedTo ? `${num(filedFrom)} ${filedFrom === 1 ? 'body' : 'bodies'} filed then and ${num(filedTo)} now, so who is counted moved too.` : undefined),
+    isRate ? tile('Posts filed', num(g ? g.headcount[tli] : null)) : tile('Pay published', share(g ? g.disclosureRate[tli] : null), `of ${num(g ? g.headcount[tli] : null)} posts filed`),
+    banded && g ? tile('Rests on', `${num(g.n[tli])} posts`, 'with a published band') : tile('Highest', g ? fmt(Math.max(...g.values.filter((v): v is number => v != null))) : '—', 'in any period shown'),
   ]);
-  cells.append(
-    tile(`${measureLabel(state.measure)} (latest)`, headline),
-    tile(`Change since ${tfi >= 0 ? totalRes.periods[tfi] : '—'}`, change, { delta: changeDir, note: changeNote }),
-    tile(thirdLabel, thirdValue, { accent: true }),
-  );
-  hud.append(cells);
-  if (total && banded) hud.append(h('div', { class: 'fs-baseline', style: { padding: '0 12px 10px' } }, ['bounds, not a salary']));
-  return hud;
 }
 
 function limitsStrip(res: SeriesResult, disp: Display, li: number): { strip: HTMLElement; notes: HTMLElement } {
@@ -2319,20 +2471,6 @@ function limitsStrip(res: SeriesResult, disp: Display, li: number): { strip: HTM
   }
 
   return { strip, notes: notesBlock };
-}
-
-function chipList(
-  items: { i: number; label: string; title: string }[],
-  selected: number[], onToggle: (i: number) => void, onClear: () => void, compact = false,
-): HTMLElement {
-  return append(h('div', { style: { marginTop: '8px' } }), [
-    selected.length ? h('button', { class: 'mini-link', type: 'button', onClick: onClear }, [`clear ${selected.length}`]) : null,
-    h('div', { class: 'chip-list' }, items.map((it) => h('button', {
-      class: 'chip' + (compact ? ' dept-chip' : '') + (selected.includes(it.i) ? ' on' : ''),
-      type: 'button', title: it.title, 'aria-pressed': String(selected.includes(it.i)),
-      onClick: () => onToggle(it.i),
-    }, [it.label]))),
-  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -2637,13 +2775,15 @@ const roleUi: { familyId: string | null; own: string; off: Set<string>; grade: s
   familyId: null, own: '', off: new Set(), grade: '',
 };
 
+const ROLE_TRIES = ['Chief data officer', 'Director of digital', 'Chief technology officer', 'Cyber security deputy director', 'Finance director', 'Commercial director'];
+
 function roleFinder(): HTMLElement {
   const wrap = h('div', { class: 'card' });
   wrap.append(h('div', { class: 'card-head' }, [append(h('div', {}), [
     h('h3', {}, ['Similar roles']),
     h('div', { class: 'card-sub' }, [
       'Describe a role, e.g. "data governance deputy director". Grade words set the grade; the rest maps to a job family of the names departments use for it.'
-      + (state.tierB ? ' Core departments and the wider sector are shown separately.' : ' Switch on "+ Wider sector" above to add the wider public sector alongside.'),
+      + (state.tierB ? ' Core departments and the wider sector are shown separately.' : ' Choose “With the wider sector” above to add it alongside.'),
     ]),
   ])]));
   const controls = h('div', { class: 'beat-controls' });
@@ -2661,11 +2801,12 @@ function roleFinder(): HTMLElement {
   gradeSel.value = roleUi.grade;
   controls.append(input, go, gradeSel);
 
+  const tries = h('div', { class: 'opts tries', role: 'group', 'aria-label': 'Examples' }, ROLE_TRIES.map((t) => h('button', { class: 'opt', type: 'button', onClick: () => { input.value = t; search(); } }, [t])));
   const familyRow = h('div', { class: 'beat-controls' });
   const termRow = h('div', { class: 'beat-controls' });
   const status = h('div', { class: 'beat-status' });
   const body = h('div', {});
-  wrap.append(controls, familyRow, termRow, status, body);
+  wrap.append(controls, tries, familyRow, termRow, status, body);
 
   const tiers: Tier[] = state.tierB ? ['A', 'B'] : ['A'];
   let families: JobFamily[] = [];
@@ -2762,12 +2903,12 @@ function roleFinder(): HTMLElement {
         h('button', {
           class: 'chip', type: 'button',
           onClick: () => { hiddenSeries.clear(); update({ fam: f.id, grades: gi >= 0 ? [gi] : [], dimension: 'none', measure: 'medianPay', tab: 'explore' }); window.scrollTo({ top: 0 }); },
-        }, ['Chart this family in Explore →']),
+        }, ['Chart this family in the studio']),
         h('button', {
           class: 'chip', type: 'button',
           onClick: () => { update({ fam: f.id, grades: gi >= 0 ? [gi] : [], tab: 'posts' }); window.scrollTo({ top: 0 }); },
         }, ['Show these posts in the ledger →']),
-        h('span', { class: 'rank-note' }, ['Explore and the ledger use the family\'s default phrases, not the switches above.']),
+        h('span', { class: 'rank-note' }, ['The studio and the ledger use the family\'s default phrases, not the switches above.']),
       ]));
     }
     for (const t of tiers) {
@@ -2968,7 +3109,7 @@ function renderRoleResults(body: HTMLElement, hits: RoleHit[], pool: PostRow[], 
       const b = latest?.value?.bands.find((x) => `SCS${x.band}` === grade);
       if (!latest?.value || !b) return;
       bandHost.textContent = `The official ${grade} pay range for ${latest.value.payYear} is ${gbp(b.min)}–${gbp(b.max)} `
-        + `(Cabinet Office SCS pay practitioner guide, effective ${latest.value.effectiveFrom}). Every post at the grade is paid inside it.`;
+        + `(Cabinet Office SCS pay practitioner guide, effective ${latest.value.effectiveFrom}). A few posts are paid outside it.`;
     }).catch(() => { /* the range is context, not a figure the block depends on */ });
   }
 
@@ -3181,45 +3322,50 @@ function changelogPanel(): HTMLElement {
 // Overview — the headline figures and the six charts that carry the corpus
 // ---------------------------------------------------------------------------
 
-function kpiStrip(): HTMLElement {
-  const f = toFilter({ constantScope: false });
-  const med = series(ds, f, 'medianPay', 'none');
-  const real = series(ds, { ...f, realTerms: true }, 'medianPay', 'none');
-  const g = med.groups[0], r = real.groups[0];
-  const cells = h('div', { class: 'cellgrid kpis' });
-  const tile = (label: string, value: string, note?: string, accent = false) => append(h('div', {}), [
-    h('div', { class: 'metric-label' }, [label]),
-    h('div', { class: 'metric-val' + (accent ? ' accent' : '') }, [value]),
-    note ? h('div', { class: 'metric-delta' }, [note]) : null,
-  ]);
-  if (!g) return cells;
+/** What the wall says, read from the whole senior civil service whatever the studio is set to. */
+function wallFacts(): WallFacts {
+  const f = stateToFilter({ ...defaultState(), ...BASELINE }, { constantScope: false });
+  const med = series(ds, f, 'medianPay', 'none'), g = med.groups[0];
   const floor = med.notes.nFloor ?? N_FLOOR;
-  const ok = (grp: SeriesGroup, i: number) => grp.lo[i] != null && (grp.n[i] ?? 0) >= floor;
-  let li = -1, fi = -1;
-  for (let i = 0; i < med.periods.length; i++) if (ok(g, i)) { if (fi < 0) fi = i; li = i; }
-  // Real terms stops at the last year ONS has published an annual CPIH for.
-  const cpihYears = new Set(Object.keys(ds.meta.cpih.index));
-  let rli = -1, rfi = -1;
-  if (r) for (let i = 0; i < real.periods.length; i++) if (ok(r, i) && cpihYears.has(real.periods[i].slice(0, 4))) { if (rfi < 0) rfi = i; rli = i; }
-  const hcIdx = (() => { for (let i = g.headcount.length - 1; i >= 0; i--) if (g.headcount[i] > 0) return i; return -1; })();
+  const median = med.periods.map((period, i) => ({ period, lo: g?.lo[i], hi: g?.hi[i], n: g?.n[i] ?? 0, orgs: g?.orgsFiled[i] ?? 0 }))
+    .filter((x): x is { period: string; lo: number; hi: number; n: number; orgs: number } => x.lo != null && x.hi != null && x.n >= floor);
+  const at = lastPopulatedIdx(med);
+  const byGrade = series(ds, f, 'disclosureRate', 'grade'), gi = lastPopulatedIdx(byGrade);
+  const NAME: [RegExp, string][] = [[/^SCS1/, 'Deputy Director'], [/^SCS2/, 'Director'], [/^SCS3/, 'Director General'], [/^SCS4/, 'Permanent Secretary']];
+  const publishedByGrade = NAME.flatMap(([re, label]) => {
+    const x = byGrade.groups.find((y) => re.test(y.label)), rate = x && gi >= 0 ? x.values[gi] : null;
+    return rate == null ? [] : [{ label, rate }];
+  });
   const pm = countAbove(ds, f, (p, res) => pmPayFor(res.periodEnds[p]));
-  let pli = -1;
-  for (let i = pm.total.length - 1; i >= 0; i--) if (pm.total[i] > 0) { pli = i; break; }
+  let p = pm.total.length - 1;
+  while (p > 0 && !pm.total[p]) p--;
+  return {
+    posts: facts.posts, orgs: facts.orgs, yearFrom: facts.yearFrom, dateTo: facts.dateTo, median,
+    published: g && at >= 0 ? g.disclosureRate[at] : null, publishedYear: med.periods[at] ?? '', publishedByGrade,
+    pm: { pay: pmPayEntry(pm.periods[p]).value, year: pm.periods[p], certain: pm.certain[p], possible: pm.possible[p] },
+  };
+}
 
-  cells.append(
-    tile(`Median pay band · ${li >= 0 ? med.periods[li] : '—'}`, li >= 0 ? band(g.lo[li], g.hi[li], gbp) : '—', `n = ${num(li >= 0 ? g.n[li] : null)} posts with pay published`),
-    tile(`Cash change since ${fi >= 0 ? med.periods[fi] : '—'}`, fi >= 0 && li > fi ? pctBand(pctChange(g.lo[fi], g.lo[li]), pctChange(g.hi[fi], g.hi[li])) : '—', 'lower to upper edge of the band'),
-    tile(`Real change ${rfi >= 0 ? `${real.periods[rfi]}–${real.periods[rli]}` : ''}`, r && rfi >= 0 && rli > rfi ? pctBand(pctChange(r.lo[rfi], r.lo[rli]), pctChange(r.hi[rfi], r.hi[rli])) : '—', `CPIH, ${facts.yearTo === real.periods[rli]?.slice(0, 4) ? '' : 'to the last published year'}`.replace(/, $/, '')),
-    tile('Pay published', share(hcIdx >= 0 ? g.disclosureRate[hcIdx] : null), `of ${num(hcIdx >= 0 ? g.headcount[hcIdx] : null)} posts filed in ${hcIdx >= 0 ? med.periods[hcIdx] : '—'}`, true),
-    tile('Organisations filing', num(hcIdx >= 0 ? g.orgsFiled[hcIdx] : null), `in ${hcIdx >= 0 ? med.periods[hcIdx] : '—'} · ${facts.orgs} in the corpus`),
-    tile('Paid more than the PM', pli >= 0 ? countRange(pm.certain[pli], pm.possible[pli]) : '—', `posts in ${pli >= 0 ? pm.periods[pli] : '—'}, certainly to possibly`),
-  );
-  return cells;
+/** The official pay range for a grade in the newest year held. */
+function officialRange(bm: Benchmarks | null, name: string): { min: number; max: number } | null {
+  const newest = bm ? scsPayBands(bm).filter((x) => x.value).sort((a, b) => b.year - a.year)[0] : null;
+  const b = newest?.value?.bands.find((x) => x.band === name);
+  return b ? { min: b.min, max: b.max } : null;
 }
 
 function viewOverview(): HTMLElement {
-  const root = h('div', { class: 'view' });
-  root.append(kpiStrip());
+  const root = h('div', {});
+  if (insights) {
+    root.append(viewWall(wallFacts(), insights, officialRange(bench, '2'), {
+      go, studio: (to) => { hiddenSeries.clear(); update({ ...BLANK, ...to, tab: 'explore' }); window.scrollTo({ top: 0 }); },
+    }));
+  } else root.append(roomHead('overview'));
+  const more = h('section', { class: 'wrap more', 'aria-labelledby': 'more-t' }, [
+    h('h2', { id: 'more-t' }, ['The same figures as charts']),
+    h('p', { class: 'more-sub' }, ['Each has a table behind it. These follow the studio’s filters; the posters above do not.']),
+  ]);
+  const chips = filterChips();
+  if (chips) more.append(chips);
   const grid = h('div', { class: 'ov-grid' });
   grid.append(
     withExplore(figMedianBand(FIG('medianBandTotal'), subFor('£ a year, base pay')), { measure: 'medianPay', dimension: 'none' }),
@@ -3229,8 +3375,8 @@ function viewOverview(): HTMLElement {
     withExplore(figGradeMix(FIG('gradeMix'), subFor('share of posts')), { measure: 'headcount', dimension: 'grade' }),
     withExplore(figHeadcount(FIG('headcountTotal'), subFor('posts')), { measure: 'headcount', dimension: 'none' }),
   );
-  root.append(grid);
-  root.append(figAbovePm(FIG('abovePm'), subFor('posts')));
+  more.append(grid, figAbovePm(FIG('abovePm'), subFor('posts')));
+  root.append(more);
   return root;
 }
 
@@ -3309,7 +3455,7 @@ function leagueTable(dimension: 'department' | 'profession', title: string): HTM
     const tb = h('tbody', {});
     for (const r of sorted) {
       tb.append(h('tr', {}, [
-        h('td', {}, [h('button', { class: 'link-btn', type: 'button', title: 'Open in Explore, by grade', onClick: () => open(r.base) }, [r.label])]),
+        h('td', {}, [h('button', { class: 'link-btn', type: 'button', title: 'Open in the studio, by grade', onClick: () => open(r.base) }, [r.label])]),
         h('td', {}, [r.period]),
         h('td', { class: 'num' }, [num(r.posts)]),
         h('td', { class: 'num' }, [share(r.disc)]),
@@ -3326,7 +3472,7 @@ function leagueTable(dimension: 'department' | 'profession', title: string): HTM
     h('div', { class: 'card-head' }, [append(h('div', {}), [
       h('h3', {}, [title]),
       h('div', { class: 'card-sub' }, [
-        `Median band at each one's latest filing with at least ${floor} published bands · ${rows.length} rows · click a name to explore it by grade`,
+        `Median band at each one's latest filing with at least ${floor} published bands · ${rows.length} rows · click a name to see it by grade in the studio`,
       ]),
     ])]),
     host,
@@ -3453,6 +3599,16 @@ function viewData(): HTMLElement {
     h('div', { class: 'card-head' }, [append(h('div', {}), [h('h3', {}, ['What the data cannot tell you'])])]),
     h('ul', { class: 'limits-list' }, [...estate.cannotTellYou, ...pop.cannotTellYou].map((c) => rich('li', {}, fill(c)))),
   ]);
+  const posters = h('div', { class: 'card' }, [
+    h('div', { class: 'card-head' }, [append(h('div', {}), [h('h3', {}, ['How the posters and Next move are counted'])])]),
+    h('ul', { class: 'limits-list' }, [
+      'The cover, the ladder and the range count each core department’s newest filing, so they are not one date. The other posters and the charts count a year, by the last filing in it.',
+      'A post is digital if it was filed under a digital profession or its title says so. Policy posts about technology are left out. Titles are read by rule and some will be wrong.',
+      'The digital gap compares the lower edge of the middle band on each side. It is shown only for years with at least 15 digital directors who publish their pay.',
+      'Pay outside the civil service is copied by hand from the sources listed at the foot of Next move, each with a date. Nothing there refreshes by itself, apart from the posts.',
+      'What you type into Next move and the views you keep stay in your browser. They are not sent anywhere and are not in the link.',
+    ].map((t) => h('li', {}, [t]))),
+  ]);
   const sources = h('div', { class: 'card' }, [
     h('div', { class: 'card-head' }, [append(h('div', {}), [h('h3', { id: 'sources' }, ['Sources'])])]),
     h('ol', { class: 'fs-sources' }, study.sources.map((src) => h('li', {}, [
@@ -3472,6 +3628,7 @@ function viewData(): HTMLElement {
     figUnclassified(FIG('unclassifiedShare'), subFor('share of posts')),
     figCpih(FIG('cpihTable')),
     limits,
+    posters,
     changelogPanel(),
     sources,
   ]);
@@ -3491,36 +3648,69 @@ function tabDimension(tab: TabId): Dimension {
   }
 }
 
+/** Files a room needs before it can be drawn. A poster that cannot load its
+ *  file is left off; the room still opens. */
+async function extrasFor(tab: TabId): Promise<void> {
+  if (tab !== 'overview' && tab !== 'move') return;
+  await Promise.all([
+    insights ? null : loadInsights().then((x) => { insights = x; }).catch((e) => console.warn(e)),
+    bench ? null : loadBenchmarks().then((x) => { bench = x; }).catch((e) => console.warn(e)),
+  ]);
+}
+
+let drawnTab: TabId | null = null;
+
 function render(): void {
   const app = document.getElementById('app')!;
-  clear(app);
   const tab: TabId = isTab(state.tab) ? state.tab : 'overview';
-  app.append(topbar(), tabsNav());
-  const chips = filterChips();
-  if (chips) app.append(chips);
-  const main = h('main', { class: 'wrap view-main', id: 'tab-panel', role: 'tabpanel', 'aria-labelledby': `tab-${tab}`, tabindex: '-1' });
-  app.append(main, footer());
-
   const token = ++renderToken;
-  main.append(h('div', { class: 'rank-note' }, ['Reading the cube…']));
+  const full = FULL_WIDTH.includes(tab);
+  const main = h('main', { class: full ? 'room' : 'wrap view-main', id: 'tab-panel', role: 'tabpanel', 'aria-labelledby': `tab-${tab}`, tabindex: '-1' });
+
+  // Changing a setting must not move the page or the panel, or lose the
+  // button that was just pressed, so the old page stays until the new one is
+  // built and then all three are put back.
+  const show = () => {
+    const same = drawnTab === tab;
+    const y = window.scrollY, panelY = document.querySelector('.panel')?.scrollTop ?? 0;
+    const key = (document.activeElement as HTMLElement | null)?.dataset?.k;
+    clear(app).append(topbar());
+    if (!full) {
+      app.append(roomHead(tab));
+      const chips = filterChips();
+      if (chips) app.append(chips);
+    }
+    app.append(main, footer());
+    if (same) {
+      window.scrollTo({ top: y });
+      const panel = document.querySelector('.panel');
+      if (panel) panel.scrollTop = panelY;
+      if (key) document.querySelector<HTMLElement>(`[data-k="${key}"]`)?.focus({ preventScroll: true });
+    }
+    document.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    drawnTab = tab;
+  };
+  if (drawnTab !== tab) { main.append(h('p', { class: 'rank-note loading' }, ['Reading the data…'])); show(); }
+
+  const warn = (label: string, err: unknown) => clear(main).append(h('div', { class: 'fs-warn' }, [h('div', { class: 'label' }, [label]), h('p', { class: 'rank-note' }, [String(err)])]));
   // Every tab draws a total as well as its own breakdown, so load both.
-  Promise.all([ensureFor(ds, toFilter(), 'none'), ensureFor(ds, toFilter(), tabDimension(tab))])
+  Promise.all([ensureFor(ds, toFilter(), 'none'), ensureFor(ds, toFilter(), tabDimension(tab)), extrasFor(tab)])
     .then(() => {
       if (token !== renderToken) return;
       clear(main);
       try {
-        const view = tab === 'explore' ? viewExplore() : tab === 'compare' ? viewCompare()
-          : tab === 'roles' ? viewRoles() : tab === 'posts' ? viewPosts() : tab === 'data' ? viewData() : viewOverview();
-        main.append(view);
+        const VIEW: Record<TabId, () => HTMLElement> = {
+          overview: viewOverview, explore: viewExplore, compare: viewCompare, roles: viewRoles, posts: viewPosts, data: viewData,
+          move: () => viewMove({ insights, bench, go }),
+        };
+        main.append(VIEW[tab]());
       } catch (err) {
         console.error(err);
-        clear(main).append(h('div', { class: 'fs-warn' }, [h('div', { class: 'label' }, ['This view could not be drawn']), h('p', { class: 'rank-note' }, [String(err)])]));
+        warn('This view could not be drawn', err);
       }
+      show();
     })
-    .catch((err) => {
-      if (token !== renderToken) return;
-      clear(main).append(h('div', { class: 'fs-warn' }, [h('div', { class: 'label' }, ['Could not load that layer']), h('p', { class: 'rank-note' }, [String(err)])]));
-    });
+    .catch((err) => { if (token === renderToken) { warn('Could not load that layer', err); show(); } });
 }
 
 // ---------------------------------------------------------------------------
